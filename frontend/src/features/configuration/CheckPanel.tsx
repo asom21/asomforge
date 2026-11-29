@@ -1,21 +1,27 @@
-// 展示配置检查结果，支持启动和取消本次检查。
+// 展示 MCP 连接检查结果与共用状态标记，支持启动和取消检查。
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, CircleAlert, LoaderCircle, Play, X } from 'lucide-react';
-import { api, errorMessage, type CheckResult, type Resource } from '../../api/client';
+import {
+  api,
+  errorMessage,
+  type CheckReport,
+  type CheckResult,
+  type Resource,
+} from '../../api/client';
 import { Modal } from '../../components/Modal';
 
-export function Status({ check }: { check?: { status?: string } | null }) {
+const statusLabels = {
+  passed: '检查通过',
+  limited: '部分确认',
+  failed: '检查未通过',
+};
+
+export function Status({ check }: { check?: Pick<CheckReport, 'status'> | null }) {
   const status = check?.status;
   return (
-    <span className={`status ${status || 'idle'}`}>
+    <span className={`status ${status ?? 'idle'}`}>
       <i />
-      {status === 'passed'
-        ? '检查通过'
-        : status === 'limited'
-          ? '部分确认'
-          : status === 'failed'
-            ? '检查未通过'
-            : '尚未检查'}
+      {status ? statusLabels[status] : '尚未检查'}
     </span>
   );
 }
@@ -55,7 +61,7 @@ export function CheckPanel({
     <Modal className="check-dialog" label="配置检查" onClose={onClose}>
       <header className="dialog-header">
         <div>
-          <span className="muted">配置检查</span>
+          <p className="muted">配置检查</p>
           <h2>{resource.name}</h2>
         </div>
         <button className="icon-button" onClick={onClose} aria-label="关闭检查">
@@ -75,15 +81,7 @@ export function CheckPanel({
         <h3 className="check-message">
           {result?.message || (error ? '本次检查未完成' : '准备好后，开始一次独立检查')}
         </h3>
-        <p className="muted check-explanation">
-          {resource.kind === 'mcp'
-            ? '建立协议连接并发现能力，不调用业务工具。'
-            : resource.kind === 'models'
-              ? '读取模型列表，不发送生成请求。'
-              : resource.kind === 'platforms'
-                ? '读取版本与平台支持的认证状态，不启动 Agent 任务。'
-                : '检查已保存内容的结构与完整性。'}
-        </p>
+        <p className="muted check-explanation">建立协议连接并发现能力，不调用业务工具。</p>
         {result?.checked_at && (
           <dl className="check-meta">
             <dt>配置版本</dt>

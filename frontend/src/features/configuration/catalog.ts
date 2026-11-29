@@ -49,15 +49,14 @@ export const categories = [
   {
     key: 'platforms',
     title: '运行平台',
-    subtitle: '连接本机的 Agent 平台，保留各自的工作方式。',
+    subtitle: '配置执行环境，模型与认证沿用各平台自己的设置。',
     icon: Terminal,
-    hint: '支持 Codex、Claude Code、DeepSeek Harness。可为同一平台保存多份配置。',
+    hint: '固定支持 Codex 和 DeepSeek Harness；自动发现，也可手动填写并试运行。',
   },
 ] satisfies { key: Category; title: string; subtitle: string; icon: LucideIcon; hint: string }[];
 
 export const platformNames: Record<string, string> = {
   codex: 'Codex',
-  claude: 'Claude Code',
   deepseek_harness: 'DeepSeek Harness',
 };
 export function summary(resource: Resource): string {

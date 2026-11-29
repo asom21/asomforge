@@ -49,7 +49,7 @@ export function parseCapacity(value: string): number | undefined {
   return count;
 }
 
-export function formatCapacity(value?: number | null): string {
+function formatCapacity(value?: number | null): string {
   if (!value) return '';
   if (value % 1000000 === 0) return `${value / 1000000}M`;
   if (value % 1000 === 0) return `${value / 1000}K`;
@@ -107,7 +107,7 @@ export function initialConnection(
   };
 }
 
-function baseConfig(draft: ConnectionDraft): ModelConnection {
+export function discoveryConfig(draft: ConnectionDraft): ModelConnection {
   let url: URL;
   try {
     url = new URL(draft.baseUrl.trim());
@@ -135,12 +135,8 @@ function baseConfig(draft: ConnectionDraft): ModelConnection {
   };
 }
 
-export function discoveryConfig(draft: ConnectionDraft): ModelConnection {
-  return baseConfig(draft);
-}
-
 export function connectionConfig(draft: ConnectionDraft): ModelConnection {
-  const config = baseConfig(draft);
+  const config = discoveryConfig(draft);
   if (!draft.models.length) throw new Error('请至少添加一个模型');
   const seen = new Set<string>();
   config.models = draft.models.map((model, index) => {

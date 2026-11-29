@@ -1,7 +1,10 @@
 /* 定义编辑、导入和检查弹层的表单与布局样式。 */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
 dialog {
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: 10px;
   padding: 0;
   color: var(--text);
   background: var(--surface);
@@ -14,6 +17,7 @@ dialog {
 dialog[open] {
   display: flex;
   flex-direction: column;
+  animation: surface-in 180ms ease-out;
 }
 dialog::backdrop {
   background: var(--backdrop);
@@ -31,18 +35,19 @@ dialog::backdrop {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 25px 28px 22px;
+  padding: 18px 24px;
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 .dialog-header h2 {
-  margin-top: 7px;
+  margin-top: 4px;
+  overflow-wrap: anywhere;
 }
 .dialog-header .muted {
   font-size: 12px;
 }
 .dialog-body {
-  padding: 24px 28px;
+  padding: 22px 24px;
   overflow-y: auto;
   min-height: 0;
 }
@@ -52,7 +57,7 @@ dialog::backdrop {
   gap: 14px;
   align-items: center;
   justify-content: space-between;
-  padding: 17px 28px;
+  padding: 14px 24px;
   background: var(--surface-subtle);
   flex-shrink: 0;
 }
@@ -79,7 +84,7 @@ dialog::backdrop {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  margin-bottom: 21px;
+  margin-bottom: 18px;
   color: var(--secondary);
   font-size: 13px;
 }
@@ -183,7 +188,7 @@ dialog::backdrop {
 }
 .segmented .selected {
   background: var(--surface);
-  color: var(--blue);
+  color: var(--accent);
   box-shadow: 0 1px 4px #20365012;
 }
 .upload-zone {
@@ -198,7 +203,7 @@ dialog::backdrop {
   text-align: center;
 }
 .upload-icon {
-  color: var(--blue);
+  color: var(--accent);
   margin-bottom: 16px;
 }
 .upload-zone h3 {
@@ -273,7 +278,7 @@ dialog::backdrop {
 .tag {
   font-size: 12px;
   background: var(--accent-soft);
-  color: var(--blue);
+  color: var(--accent);
   padding: 3px 6px;
   border-radius: 4px;
   white-space: nowrap;
@@ -291,7 +296,7 @@ dialog::backdrop {
 }
 .check-emblem {
   background: var(--accent-soft);
-  color: var(--blue);
+  color: var(--accent);
   width: 65px;
   height: 65px;
   border-radius: 50%;
@@ -392,41 +397,35 @@ dialog::backdrop {
   }
 }
 
-/* 弹层和运行中反馈统一使用短动画，减少动态时由全局规则关闭。 */
-dialog[open] {
-  animation: surface-in 180ms ease-out;
-}
-.dialog-header h2 {
-  overflow-wrap: anywhere;
-}
 .dialog-header > div {
   min-width: 0;
 }
 .dialog-header .icon-button {
   flex-shrink: 0;
 }
-.check-emblem.running {
-  color: var(--blue);
+.skill-editor-dialog {
+  width: 1040px;
+}
+.skill-editor-dialog .section-label:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+.skill-editor-dialog textarea {
+  min-height: 420px;
+}
+.prompt-variable-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.prompt-variable-preview code {
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--accent);
   background: var(--accent-soft);
-  animation: breathe 1.6s ease-in-out infinite;
-}
-.field {
-  font-size: 14px;
-}
-.field input,
-.field textarea,
-.field select {
-  font-size: 14px;
-}
-.field .code-input {
-  font-size: 13px;
-}
-.secret-options,
-.check-meta,
-.result-details {
-  font-size: 13px;
-}
-.segmented .selected {
-  background: var(--surface-raised);
-  color: var(--blue);
 }

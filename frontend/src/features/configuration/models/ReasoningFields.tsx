@@ -27,7 +27,7 @@ export function ReasoningFields({
         <span>推理档位</span>
         <button
           type="button"
-          className="enable-toggle"
+          className={`enable-switch ${Array.isArray(model.reasoning) ? 'on' : ''}`}
           role="switch"
           aria-label={`启用推理档位 ${model.id || '新模型'}`}
           aria-checked={Array.isArray(model.reasoning)}
@@ -43,9 +43,7 @@ export function ReasoningFields({
             )
           }
         >
-          <span className="toggle-track" aria-hidden="true">
-            <span />
-          </span>
+          <span aria-hidden="true" />
         </button>
       </div>
       {Array.isArray(model.reasoning) && (

@@ -1,5 +1,5 @@
-// 展示资源分类导航、本机连接状态与工作空间信息。
-import { HardDrive, SlidersHorizontal } from 'lucide-react';
+// 展示配置分类导航与本地服务连接状态。
+import { SlidersHorizontal } from 'lucide-react';
 import type { Catalog, Category } from '../api/client';
 import { categories } from '../features/configuration/catalog';
 
@@ -20,14 +20,6 @@ export function Sidebar({
           AsomForge<small>Agent 工作空间</small>
         </span>
       </a>
-      <div className="workspace-name">
-        <span className="workspace-avatar">A</span>
-        <div>
-          <strong>个人工作空间</strong>
-          <small>我的资源与连接</small>
-        </div>
-        <HardDrive size={15} />
-      </div>
       <div className="nav-section-label">
         <SlidersHorizontal size={14} />
         配置中心
@@ -49,7 +41,7 @@ export function Sidebar({
             {item.key === 'tools' ? (
               <small className="soon-label">稍后</small>
             ) : (
-              <small>{catalog?.counts[item.key] ?? '—'}</small>
+              <small>{item.key === 'platforms' ? '2' : (catalog?.counts[item.key] ?? '—')}</small>
             )}
           </button>
         ))}

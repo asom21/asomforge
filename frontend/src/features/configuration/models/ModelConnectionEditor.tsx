@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Download, LoaderCircle, Save, X } from 'lucide-react';
 import { api, errorMessage, type Resource } from '../../../api/client';
-import { discoverModels, type ModelSource } from '../../../api/models';
 import { Modal } from '../../../components/Modal';
+import { discoverModels, type ModelSource } from '../../../api/models';
 import { Field } from '../forms/ConfigurationFields';
 import { ModelCatalogEditor } from './ModelCatalogEditor';
 import {
@@ -23,7 +23,7 @@ export function ModelConnectionEditor({
 }: {
   resource?: Resource;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (resource: Resource) => void;
 }) {
   const [draft, setDraft] = useState(() => initialConnection(resource));
   const [baseline] = useState(() => JSON.stringify(draft));
@@ -70,7 +70,7 @@ export function ModelConnectionEditor({
       if (!draft.name.trim()) throw new Error('请填写连接名称');
       const config = connectionConfig(draft);
       setSaving(true);
-      await api.save(
+      const saved = await api.save(
         'models',
         {
           name: draft.name.trim(),
@@ -81,7 +81,7 @@ export function ModelConnectionEditor({
         },
         resource?.id,
       );
-      onSaved();
+      onSaved(saved);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -123,13 +123,13 @@ export function ModelConnectionEditor({
   const known = new Set(draft.models.map((m) => m.id.trim()));
   return (
     <Modal
+      onClose={close}
       className="editor-dialog model-connection-dialog"
       label={resource ? '编辑模型连接' : '新建模型连接'}
-      onClose={close}
     >
       <header className="dialog-header">
         <div>
-          <span className="muted">配置中心 / 大模型</span>
+          <p className="muted">大模型 / 本地 API 连接</p>
           <h2>{resource ? '编辑模型连接' : '新建模型连接'}</h2>
         </div>
         <button className="icon-button" onClick={close} disabled={saving} aria-label="关闭编辑">
@@ -138,25 +138,16 @@ export function ModelConnectionEditor({
       </header>
       <form onSubmit={save}>
         <div className="dialog-body">
-          <div className="model-two-columns">
-            <Field label="连接名称">
-              <input
-                value={draft.name}
-                maxLength={160}
-                required
-                autoFocus
-                placeholder="例如 我的模型网关"
-                onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-              />
-            </Field>
-            <Field label="说明（可选）">
-              <input
-                value={draft.description}
-                placeholder="记录连接的用途"
-                onChange={(e) => setDraft({ ...draft, description: e.target.value })}
-              />
-            </Field>
-          </div>
+          <Field label="服务商">
+            <input
+              value={draft.name}
+              maxLength={160}
+              required
+              autoFocus
+              placeholder="例如 DeepSeek、OpenAI 或自定义服务"
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </Field>
           <Field label="API 地址">
             <input
               type="url"

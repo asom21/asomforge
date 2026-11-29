@@ -161,6 +161,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/platforms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Platforms */
+        get: operations["list_platforms_api_platforms_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platforms/{platform}/detect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Detect */
+        post: operations["detect_api_platforms__platform__detect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platforms/{platform}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Platform */
+        put: operations["save_platform_api_platforms__platform__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/platforms/{platform}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Test Platform */
+        post: operations["test_platform_api_platforms__platform__test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/imports/{kind}/{action}": {
         parameters: {
             query?: never;
@@ -222,7 +290,10 @@ export interface components {
         };
         /** Draft */
         Draft: {
-            /** Name */
+            /**
+             * Name
+             * @default
+             */
             name: string;
             /**
              * Description
@@ -290,6 +361,30 @@ export interface components {
         ImportResults: {
             /** Results */
             results: components["schemas"]["ImportOutcome"][];
+        };
+        /** LegacyPlatform */
+        LegacyPlatform: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "codex" | "deepseek_harness";
+            /**
+             * Command
+             * @default
+             */
+            command: string;
+            /**
+             * Cwd
+             * @default
+             */
+            cwd: string;
+            /** Revision */
+            revision: number;
         };
         /** ModelConfig */
         ModelConfig: {
@@ -377,6 +472,185 @@ export interface components {
             model_id?: string | null;
             /** Reasoning Effort */
             reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+        };
+        /** PlatformCatalog */
+        PlatformCatalog: {
+            /** Platforms */
+            platforms: components["schemas"]["PlatformSettings"][];
+            /** Legacy */
+            legacy: components["schemas"]["LegacyPlatform"][];
+        };
+        /** PlatformDetection */
+        PlatformDetection: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "codex" | "deepseek_harness";
+            /** Available */
+            available: boolean;
+            /**
+             * Executable Path
+             * @default
+             */
+            executable_path: string;
+            /**
+             * Config Dir
+             * @default
+             */
+            config_dir: string;
+            /**
+             * Data Dir
+             * @default
+             */
+            data_dir: string;
+            /**
+             * Profile
+             * @default
+             */
+            profile: string;
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+            /** Authenticated */
+            authenticated?: boolean | null;
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Protocol
+             * @default
+             */
+            protocol: string;
+            /** Message */
+            message: string;
+        };
+        /** PlatformSettings */
+        PlatformSettings: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "codex" | "deepseek_harness";
+            /**
+             * Revision
+             * @default 0
+             */
+            revision: number;
+            /**
+             * Executable Path
+             * @default
+             */
+            executable_path: string;
+            /**
+             * Config Dir
+             * @default
+             */
+            config_dir: string;
+            /**
+             * Data Dir
+             * @default
+             */
+            data_dir: string;
+            /**
+             * Cwd
+             * @default
+             */
+            cwd: string;
+            /**
+             * Profile
+             * @default
+             */
+            profile: string;
+            last_test?: components["schemas"]["PlatformTestResult"] | null;
+        };
+        /** PlatformSettingsUpdate */
+        PlatformSettingsUpdate: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "codex" | "deepseek_harness";
+            /** Revision */
+            revision: number;
+            /**
+             * Executable Path
+             * @default
+             */
+            executable_path: string;
+            /**
+             * Config Dir
+             * @default
+             */
+            config_dir: string;
+            /**
+             * Data Dir
+             * @default
+             */
+            data_dir: string;
+            /**
+             * Cwd
+             * @default
+             */
+            cwd: string;
+        };
+        /** PlatformTestResult */
+        PlatformTestResult: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "passed" | "limited" | "failed";
+            /** Code */
+            code: string;
+            /** Message */
+            message: string;
+            /** Revision */
+            revision: number;
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at?: string;
+            /**
+             * Duration Ms
+             * @default 0
+             */
+            duration_ms: number;
+            /**
+             * Cwd
+             * @default
+             */
+            cwd: string;
+            /**
+             * Version
+             * @default
+             */
+            version: string;
+            /**
+             * Provider
+             * @default
+             */
+            provider: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /**
+             * Persisted
+             * @default true
+             */
+            persisted: boolean;
         };
         /** Resource */
         Resource: {
@@ -850,6 +1124,127 @@ export interface operations {
                 "application/json": components["schemas"]["SavedModelProbeRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_platforms_api_platforms_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformCatalog"];
+                };
+            };
+        };
+    };
+    detect_api_platforms__platform__detect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PlatformSettingsUpdate"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformDetection"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_platform_api_platforms__platform__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformSettings"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    test_platform_api_platforms__platform__test_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                platform: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {

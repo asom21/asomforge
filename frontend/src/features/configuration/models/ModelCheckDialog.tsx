@@ -28,10 +28,10 @@ export function ModelCheckDialog({
   const checks = resource.model_checks;
   const stored = checks?.[selected];
   return (
-    <Modal className="check-dialog model-check-dialog" label="模型连通性测试" onClose={onClose}>
+    <Modal className="model-check-dialog" label="模型连通性测试" onClose={onClose}>
       <header className="dialog-header">
         <div>
-          <span className="muted">已保存连接 · r{resource.revision}</span>
+          <p className="muted">已保存连接 · r{resource.revision}</p>
           <h2>{resource.name}</h2>
         </div>
         <button className="icon-button" onClick={onClose} aria-label="关闭检查">

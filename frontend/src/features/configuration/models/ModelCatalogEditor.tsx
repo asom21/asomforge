@@ -6,7 +6,7 @@ import type { CheckReport } from '../../../api/client';
 import { Status } from '../CheckPanel';
 import { ModelProbe } from './ModelProbe';
 import { ReasoningFields } from './ReasoningFields';
-import { newModel, type ConnectionDraft, type ModelDraft, type ModelEntry } from './values';
+import { newModel, type ConnectionDraft, type ModelDraft } from './values';
 
 interface Props {
   draft: ConnectionDraft;
@@ -36,18 +36,6 @@ export function ModelCatalogEditor({
     <div className="model-catalog">
       {draft.models.map((model, index) => {
         const open = expanded.has(model.key);
-        const probeModel: ModelEntry = {
-          id: model.id.trim(),
-          name: model.name,
-          input_modalities: model.inputModalities,
-          ...(Array.isArray(model.reasoning)
-            ? {
-                reasoning_efforts: Object.fromEntries(
-                  model.reasoning.map((e) => [e.level, e.value || null]),
-                ),
-              }
-            : {}),
-        };
         return (
           <article className="model-card" key={model.key}>
             <div className="model-card-top">
@@ -186,7 +174,11 @@ export function ModelCatalogEditor({
             )}
             {testing === model.key && (
               <ModelProbe
-                model={probeModel}
+                model={{
+                  id: model.id.trim(),
+                  name: model.name,
+                  input_modalities: model.inputModalities,
+                }}
                 signature={signature}
                 getSource={getSource}
                 draft

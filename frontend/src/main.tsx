@@ -6,6 +6,7 @@ import './styles/base.css';
 import './styles/configuration.css';
 import './styles/editor.css';
 import './styles/models.css';
+import './styles/platforms.css';
 
 initializeTheme();
 createRoot(document.getElementById('root')!).render(<App />);

@@ -1,6 +1,6 @@
-// 组合配置中心页面，管理分类、列表状态和资源操作。
+// 组织配置分类、表格操作以及资源编辑和测试弹窗。
 import { useEffect, useState } from 'react';
-import { ChevronRight, Plus, ShieldCheck, SlidersHorizontal, Upload } from 'lucide-react';
+import { ChevronRight, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import {
   api,
   errorMessage,
@@ -9,13 +9,15 @@ import {
   type Kind,
   type Resource,
 } from '../api/client';
-import { categories, summary } from '../features/configuration/catalog';
-import { ResourceEditor } from '../features/configuration/ResourceEditor';
+import { categories } from '../features/configuration/catalog';
 import { CheckPanel } from '../features/configuration/CheckPanel';
 import { ImportDialog } from '../features/configuration/ImportDialog';
+import { ResourceEditor } from '../features/configuration/ResourceEditor';
+import type { FormKind } from '../features/configuration/forms/values';
 import { ResourceList } from '../features/configuration/ResourceList';
 import { ModelConnectionEditor } from '../features/configuration/models/ModelConnectionEditor';
 import { ModelCheckDialog } from '../features/configuration/models/ModelCheckDialog';
+import { PlatformWorkspace } from '../features/configuration/platforms/PlatformWorkspace';
 import { Sidebar } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -23,8 +25,6 @@ export function App() {
   const [category, setCategory] = useState<Category>('mcp');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [resources, setResources] = useState<Resource[]>([]);
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
@@ -36,46 +36,39 @@ export function App() {
   const [toggling, setToggling] = useState<string[]>([]);
   const current = categories.find((item) => item.key === category)!;
   const Icon = current.icon;
-  const isTool = category === 'tools';
+
   useEffect(() => {
     const controller = new AbortController();
-    setError('');
     setLoading(true);
-    setResources([]);
+    setError('');
     Promise.all([
       api.catalog(),
-      category === 'tools' ? Promise.resolve([]) : api.list(category, controller.signal),
+      category === 'tools' || category === 'platforms'
+        ? Promise.resolve([])
+        : api.list(category, controller.signal),
     ])
-      .then(([catalog, rows]) => {
-        if (!controller.signal.aborted) {
-          setCatalog(catalog);
-          setResources(rows);
-        }
+      .then(([nextCatalog, rows]) => {
+        if (controller.signal.aborted) return;
+        setCatalog(nextCatalog);
+        setResources(rows);
       })
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(errorMessage(error));
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(errorMessage(reason));
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [category, revision]);
+
   useEffect(() => {
-    if (notice) {
-      const timer = window.setTimeout(() => setNotice(''), 4000);
-      return () => clearTimeout(timer);
-    }
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 3200);
+    return () => clearTimeout(timer);
   }, [notice]);
+
   const update = () => refresh((value) => value + 1);
-  const rows = resources.filter(
-    (resource) =>
-      [resource.name, resource.description, summary(resource)]
-        .join(' ')
-        .toLowerCase()
-        .includes(query.toLowerCase()) &&
-      (filter === 'all' ||
-        (filter === 'unchecked' ? !resource.last_check : resource.last_check?.status === filter)),
-  );
+
   async function remove(resource: Resource) {
     if (!window.confirm(`删除“${resource.name}”？本机保存的配置与对应私密值会一并移除。`)) return;
     setDeleting(resource.id);
@@ -83,36 +76,43 @@ export function App() {
       await api.delete(resource);
       setNotice('配置已删除');
       update();
-    } catch (error) {
-      setError(errorMessage(error));
+    } catch (reason) {
+      setError(errorMessage(reason));
     } finally {
       setDeleting(null);
     }
   }
+
   async function toggleEnabled(resource: Resource) {
     setToggling((ids) => [...ids, resource.id]);
-    setError('');
     try {
-      const updated = await api.setEnabled(resource, !(resource.enabled ?? true));
-      setResources((rows) => rows.map((row) => (row.id === updated.id ? updated : row)));
-      setNotice(`${updated.enabled ? '已启用' : '已停用'} ${updated.name}`);
-    } catch (error) {
-      setError(errorMessage(error));
+      const saved = await api.setEnabled(resource, !resource.enabled);
+      setResources((items) => items.map((item) => (item.id === saved.id ? saved : item)));
+      setNotice(`${saved.enabled ? '已启用' : '已停用'} ${saved.name}`);
+    } catch (reason) {
+      setError(errorMessage(reason));
     } finally {
       setToggling((ids) => ids.filter((id) => id !== resource.id));
     }
   }
+
+  function selectCategory(next: Category) {
+    setCategory(next);
+    setResources([]);
+    setEditor(null);
+    setChecking(null);
+    setImporting(false);
+  }
+
+  function saved() {
+    setEditor(null);
+    setNotice('配置已保存');
+    update();
+  }
+
   return (
     <div className="app-shell">
-      <Sidebar
-        category={category}
-        catalog={catalog}
-        onSelect={(key) => {
-          setCategory(key);
-          setQuery('');
-          setFilter('all');
-        }}
-      />
+      <Sidebar category={category} catalog={catalog} onSelect={selectCategory} />
       <div className="workspace">
         <header className="topbar">
           <div className="breadcrumbs">
@@ -123,30 +123,10 @@ export function App() {
           </div>
           <ThemeToggle />
         </header>
-        <main>
+        <main className="configuration-main">
           <div className="page-heading">
-            <div>
-              <div className="title-line">
-                <span className="category-symbol">
-                  <Icon size={24} />
-                </span>
-                <h1>{current.title}</h1>
-                <span className="count-badge">{isTool ? '暂未开放' : resources.length}</span>
-              </div>
-              <p>{current.subtitle}</p>
-            </div>
-            {!isTool && (resources.length > 0 || !!error) && (
-              <div className="button-row">
-                <button onClick={() => setImporting(true)}>
-                  <Upload size={16} />
-                  导入配置
-                </button>
-                <button className="primary" onClick={() => setEditor('new')}>
-                  <Plus size={17} />
-                  新建配置
-                </button>
-              </div>
-            )}
+            <h1>{current.title}配置</h1>
+            <p>{current.subtitle}</p>
           </div>
           {error && (
             <div className="error-box page-error" role="alert">
@@ -156,39 +136,33 @@ export function App() {
               </button>
             </div>
           )}
-          {isTool ? (
+          {category === 'tools' ? (
             <section className="tool-placeholder">
-              <div className="empty-symbol">
-                <Icon size={34} />
-              </div>
-              <h2>Tool 即将开放</h2>
-              <p>这里将管理可供 Agent 使用的本地工具。</p>
-              <small>目前可先配置 Skill、MCP、Prompt、大模型和运行平台。</small>
+              <Icon size={30} />
+              <h2>Tool 暂未开放</h2>
+              <p>当前阶段先完成其他配置；Tool 目录已预留。</p>
             </section>
+          ) : category === 'platforms' ? (
+            <PlatformWorkspace onChanged={update} />
           ) : (
-            <>
-              <ResourceList
-                title={current.title}
-                Icon={Icon}
-                resources={resources}
-                rows={rows}
-                query={query}
-                setQuery={setQuery}
-                filter={filter}
-                setFilter={setFilter}
-                loading={loading}
-                error={error}
-                deleting={deleting}
-                toggling={toggling}
-                onToggleEnabled={toggleEnabled}
-                onEdit={setEditor}
-                onCheck={setChecking}
-                onDelete={remove}
-                onImport={() => setImporting(true)}
-                onCreate={() => setEditor('new')}
-                onRefresh={update}
-              />
-            </>
+            <ResourceList
+              key={category}
+              kind={category}
+              title={current.title}
+              Icon={Icon}
+              resources={resources}
+              loading={loading}
+              error={error}
+              deleting={deleting}
+              toggling={toggling}
+              onEdit={setEditor}
+              onCheck={setChecking}
+              onDelete={(resource) => void remove(resource)}
+              onToggle={(resource) => void toggleEnabled(resource)}
+              onCreate={() => setEditor('new')}
+              onImport={() => setImporting(true)}
+              onRefresh={update}
+            />
           )}
         </main>
       </div>
@@ -198,29 +172,21 @@ export function App() {
           {notice}
         </div>
       )}
-      {editor && category === 'models' && (
-        <ModelConnectionEditor
-          resource={editor === 'new' ? undefined : editor}
-          onClose={() => setEditor(null)}
-          onSaved={() => {
-            setEditor(null);
-            setNotice('模型连接已保存');
-            update();
-          }}
-        />
-      )}
-      {editor && !isTool && category !== 'models' && (
-        <ResourceEditor
-          kind={category as Kind}
-          resource={editor === 'new' ? undefined : editor}
-          onClose={() => setEditor(null)}
-          onSaved={() => {
-            setEditor(null);
-            setNotice('配置已保存');
-            update();
-          }}
-        />
-      )}
+      {editor &&
+        (category === 'models' ? (
+          <ModelConnectionEditor
+            resource={editor === 'new' ? undefined : editor}
+            onClose={() => setEditor(null)}
+            onSaved={saved}
+          />
+        ) : (
+          <ResourceEditor
+            kind={category as FormKind}
+            resource={editor === 'new' ? undefined : editor}
+            onClose={() => setEditor(null)}
+            onSaved={saved}
+          />
+        ))}
       {checking &&
         (checking.kind === 'models' ? (
           <ModelCheckDialog
@@ -231,7 +197,7 @@ export function App() {
         ) : (
           <CheckPanel resource={checking} onClose={() => setChecking(null)} onUpdated={update} />
         ))}
-      {importing && !isTool && (
+      {importing && (
         <ImportDialog
           kind={category as Kind}
           onClose={() => setImporting(false)}

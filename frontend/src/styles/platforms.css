@@ -1,0 +1,167 @@
+/* 定义固定平台表格、路径设置弹窗和检测结果的布局。 */
+.platform-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px;
+  color: var(--muted);
+  font-size: 13px;
+}
+.platform-toolbar button {
+  font-size: 13px;
+}
+.platform-table th:first-child {
+  width: 22%;
+}
+.platform-table th:nth-child(2) {
+  width: 21%;
+}
+.platform-table th:nth-child(4) {
+  width: 21%;
+}
+.platform-table .actions-column {
+  width: 150px;
+}
+.platform-table td {
+  height: 90px;
+}
+.platform-dialog {
+  width: 760px;
+}
+.platform-fields {
+  margin: 20px 0 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.platform-fields .field:last-of-type {
+  margin-bottom: 0;
+}
+.platform-detection {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--secondary);
+}
+.platform-detection > svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.platform-detection > div {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+.platform-detection strong {
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.platform-detection small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.platform-detection button {
+  font-size: 12px;
+  padding: 5px 9px;
+  min-height: 30px;
+}
+.platform-model-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.platform-model-summary strong {
+  color: var(--secondary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.platform-model-summary code {
+  margin-left: auto;
+  font-size: 11px;
+}
+.platform-test-result {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px;
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface-subtle);
+  color: var(--secondary);
+}
+.platform-test-result > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.platform-test-result strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.platform-test-result small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.platform-test-result.passed {
+  color: var(--success);
+  background: var(--success-soft);
+}
+.platform-test-result.failed {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: var(--danger-line);
+}
+.platform-test-result.limited {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+.legacy-configs {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.legacy-configs summary {
+  cursor: pointer;
+}
+.legacy-configs > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+@media (max-width: 760px) {
+  .platform-toolbar {
+    align-items: flex-start;
+    padding: 16px;
+  }
+  .platform-toolbar p {
+    max-width: 150px;
+    font-size: 12px;
+  }
+  .platform-detection {
+    flex-wrap: wrap;
+  }
+  .platform-detection > div {
+    min-width: 160px;
+  }
+  .platform-detection button {
+    margin-left: auto;
+  }
+}

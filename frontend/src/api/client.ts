@@ -1,5 +1,6 @@
 // 统一调用配置接口、处理错误并读取检查事件流。
 import type { components } from './schema';
+import { readEventStream } from './events';
 
 export type Resource = components['schemas']['Resource'];
 export type Draft = components['schemas']['Draft'];
@@ -83,24 +84,7 @@ export const api = {
       signal,
     });
     if (!response.ok) throw await responseError(response);
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let boundary: number;
-        while ((boundary = buffer.indexOf('\n\n')) >= 0) {
-          const event = buffer.slice(0, boundary);
-          buffer = buffer.slice(boundary + 2);
-          if (event.startsWith('data: ')) onEvent(JSON.parse(event.slice(6)) as CheckResult);
-        }
-      }
-    } finally {
-      reader.releaseLock();
-    }
+    await readEventStream(response, signal, onEvent, (event) => event.status !== 'running');
   },
 };
 

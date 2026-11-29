@@ -1,10 +1,10 @@
 // 编辑资源配置与私密字段，处理保存和未保存内容提醒。
 import { useEffect, useState, type FormEvent } from 'react';
 import { Code2, File, LockKeyhole, Save, X } from 'lucide-react';
-import { api, errorMessage, type Kind, type Resource } from '../../api/client';
+import { api, errorMessage, type Resource } from '../../api/client';
 import { Modal } from '../../components/Modal';
 import { ConfigurationFields, Field } from './forms/ConfigurationFields';
-import { configFromValues, initialValues, makeDraft } from './forms/values';
+import { configFromValues, initialValues, makeDraft, type FormKind } from './forms/values';
 import { categories } from './catalog';
 
 export function ResourceEditor({
@@ -13,13 +13,13 @@ export function ResourceEditor({
   onClose,
   onSaved,
 }: {
-  kind: Kind;
+  kind: FormKind;
   resource?: Resource;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved: (resource: Resource) => void;
 }) {
   const [values, setValues] = useState(() => initialValues(kind, resource));
-  const [baseline] = useState(() => JSON.stringify(initialValues(kind, resource)));
+  const [baseline] = useState(() => JSON.stringify(values));
   const [clear, setClear] = useState<string[]>([]);
   const [jsonMode, setJsonMode] = useState(false);
   const [rawJson, setRawJson] = useState('');
@@ -29,6 +29,9 @@ export function ResourceEditor({
   const [files, setFiles] = useState<{ path: string; size: number }[]>([]);
   const dirty = JSON.stringify(values) !== baseline || clear.length > 0 || jsonDirty;
   const title = categories.find((item) => item.key === kind)!.title;
+  const promptVariables = [
+    ...new Set([...values.content.matchAll(/{{\s*([A-Za-z_]\w*)\s*}}/g)].map((match) => match[1])),
+  ];
   useEffect(() => {
     const beforeUnload = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
@@ -52,12 +55,12 @@ export function ResourceEditor({
     setBusy(true);
     setError('');
     try {
-      await api.save(
+      const saved = await api.save(
         kind,
         makeDraft(kind, values, resource, clear, jsonMode ? rawJson : undefined),
         resource?.id,
       );
-      onSaved();
+      onSaved(saved);
     } catch (error) {
       setError(errorMessage(error));
     } finally {
@@ -86,13 +89,13 @@ export function ResourceEditor({
   };
   return (
     <Modal
-      className="editor-dialog"
-      label={`${resource ? '编辑' : '新建'} ${title}`}
       onClose={close}
+      className={`editor-dialog ${kind === 'skills' ? 'skill-editor-dialog' : ''}`}
+      label={`${resource ? '编辑' : '新建'} ${title}`}
     >
       <header className="dialog-header">
         <div>
-          <span className="muted">配置中心 / {title}</span>
+          <p className="muted">{title} / 本地配置</p>
           <h2>{resource ? '编辑配置' : '新建配置'}</h2>
         </div>
         <button className="icon-button" aria-label="关闭编辑" onClick={close} disabled={busy}>
@@ -101,23 +104,27 @@ export function ResourceEditor({
       </header>
       <form onSubmit={save}>
         <div className="dialog-body">
-          <Field label="显示名称">
-            <input
-              required
-              maxLength={160}
-              value={values.name}
-              onChange={(e) => setValues({ ...values, name: e.target.value })}
-              placeholder={`为这份 ${title} 配置命名`}
-              autoFocus
-            />
-          </Field>
-          <Field label="说明（可选）">
-            <input
-              value={values.description}
-              onChange={(e) => setValues({ ...values, description: e.target.value })}
-              placeholder="记录用途，方便之后选用"
-            />
-          </Field>
+          {kind !== 'skills' && (
+            <>
+              <Field label="名称">
+                <input
+                  required
+                  maxLength={160}
+                  value={values.name}
+                  onChange={(event) => setValues({ ...values, name: event.target.value })}
+                  placeholder={`为这份 ${title} 配置命名`}
+                  autoFocus
+                />
+              </Field>
+              <Field label="说明（可选）">
+                <input
+                  value={values.description}
+                  onChange={(event) => setValues({ ...values, description: event.target.value })}
+                  placeholder="记录用途，方便之后选用"
+                />
+              </Field>
+            </>
+          )}
           <div className="section-label">
             <h3>配置内容</h3>
             {kind === 'mcp' && (
@@ -145,8 +152,17 @@ export function ResourceEditor({
               kind={kind}
               values={values}
               set={(key, value) => setValues({ ...values, [key]: value })}
-              secretFields={resource?.secret_fields || []}
             />
+          )}
+          {kind === 'prompts' && (
+            <div className="prompt-variable-preview" aria-live="polite">
+              <span>正文变量</span>
+              {promptVariables.length ? (
+                promptVariables.map((variable) => <code key={variable}>{`{{${variable}}}`}</code>)
+              ) : (
+                <small>无</small>
+              )}
+            </div>
           )}
           {!!resource?.secret_fields.length && (
             <details className="secret-options">

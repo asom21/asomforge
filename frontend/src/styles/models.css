@@ -50,7 +50,7 @@
 }
 .model-card {
   border: 1px solid var(--line);
-  border-radius: 11px;
+  border-radius: 7px;
   background: var(--surface-subtle);
   padding: 16px;
 }
@@ -94,15 +94,13 @@
   justify-content: space-between;
   margin-top: 12px;
   gap: 10px;
+  flex-wrap: wrap;
 }
 .model-card-check {
   margin-left: auto;
 }
 .model-card-check .muted {
   font-size: 12px;
-}
-.model-card-meta {
-  flex-wrap: wrap;
 }
 .model-default {
   display: flex;
@@ -113,7 +111,7 @@
   cursor: pointer;
 }
 .model-default input {
-  accent-color: var(--primary-start);
+  accent-color: var(--accent);
 }
 .model-card-meta .text-button {
   font-size: 12px;
@@ -191,11 +189,10 @@
   width: 100%;
   border-style: dashed;
   background: transparent;
-  color: var(--blue);
+  color: var(--accent);
 }
 .model-warning {
   border: 1px solid var(--line);
-  border-left: 3px solid var(--warning);
   background: var(--warning-soft);
   color: var(--warning);
   font-size: 13px;
@@ -211,7 +208,7 @@
 .model-candidates {
   padding: 16px;
   border: 1px solid var(--accent-line);
-  border-radius: 10px;
+  border-radius: 7px;
   margin-bottom: 16px;
   background: var(--accent-soft);
 }
@@ -249,44 +246,12 @@
   margin-top: 14px;
   padding-top: 16px;
 }
-.model-probe-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-.probe-prompt {
-  background: var(--input);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  color: var(--secondary);
-  padding: 12px;
-  font-size: 13px;
-  line-height: 1.8;
-}
-.model-probe .helper-note {
-  margin-top: 10px;
-  font-size: 12px;
-}
 .model-probe-actions {
   display: flex;
   justify-content: space-between;
   align-items: flex-end;
   gap: 16px;
   margin: 16px 0;
-}
-.probe-effort {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  color: var(--muted);
-  font-size: 12px;
-  min-width: 150px;
-}
-.probe-effort select {
-  padding: 8px 10px;
 }
 .probe-result {
   display: flex;
@@ -350,19 +315,6 @@
   margin-top: 0;
   padding-top: 0;
 }
-.model-last-check {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.model-last-check small {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 11px;
-}
 @media (max-width: 600px) {
   .model-two-columns {
     grid-template-columns: 1fr;
@@ -394,10 +346,6 @@
   .model-card-top .icon-button {
     align-self: end;
   }
-  .model-probe-heading {
-    align-items: flex-start;
-    flex-direction: column;
-  }
   .model-probe-actions {
     align-items: stretch;
     flex-direction: column;
@@ -415,4 +363,9 @@
   .model-check-dialog .dialog-footer > .muted {
     max-width: 100%;
   }
+}
+
+.probe-cost {
+  color: var(--muted);
+  font-size: 12px;
 }

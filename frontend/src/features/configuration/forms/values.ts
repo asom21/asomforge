@@ -1,16 +1,12 @@
 // 在配置资源、表单值与保存请求之间转换数据。
 import type { Draft, Kind, Resource } from '../../../api/client';
 
+export type FormKind = Extract<Kind, 'skills' | 'mcp' | 'prompts'>;
+
 export interface Values {
   name: string;
   description: string;
   content: string;
-  variables: string;
-  protocol: string;
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-  platform: string;
   command: string;
   args: string;
   env: string;
@@ -21,7 +17,7 @@ export interface Values {
 }
 
 export function initialValues(
-  kind: Kind,
+  kind: FormKind,
   resource?: Pick<Resource, 'name' | 'description' | 'config'>,
 ): Values {
   const c = resource?.config || {};
@@ -36,12 +32,6 @@ export function initialValues(
         ? '---\nname: my-skill\ndescription: 描述这个 Skill 的用途\n---\n\n# 使用说明\n'
         : '',
     ),
-    variables: ((c.variables || []) as string[]).join(', '),
-    protocol: text('protocol', 'openai'),
-    baseUrl: text('base_url'),
-    model: text('model'),
-    apiKey: '',
-    platform: text('platform', 'codex'),
     command: text('command'),
     args: JSON.stringify(c.args || [], null, 2),
     env: JSON.stringify(c.env || {}, null, 2),
@@ -60,20 +50,8 @@ function parse(text: string, label: string): unknown {
   }
 }
 
-export function configFromValues(kind: Kind, v: Values): Record<string, unknown> {
-  if (kind === 'skills') return { content: v.content };
-  if (kind === 'prompts')
-    return { content: v.content, variables: v.variables.split(/[,，\s]+/).filter(Boolean) };
-  if (kind === 'models')
-    return { protocol: v.protocol, base_url: v.baseUrl, model: v.model, api_key: v.apiKey };
-  if (kind === 'platforms')
-    return {
-      platform: v.platform,
-      command: v.command,
-      args: parse(v.args, '参数'),
-      env: parse(v.env, '环境变量'),
-      cwd: v.cwd || null,
-    };
+export function configFromValues(kind: FormKind, v: Values): Record<string, unknown> {
+  if (kind !== 'mcp') return { content: v.content };
   return v.transport === 'stdio'
     ? {
         type: v.transport,
@@ -86,7 +64,7 @@ export function configFromValues(kind: Kind, v: Values): Record<string, unknown>
 }
 
 export function makeDraft(
-  kind: Kind,
+  kind: FormKind,
   values: Values,
   resource?: Resource,
   clear: string[] = [],
