@@ -110,18 +110,27 @@ def test_stdio_mcp_initializes_and_discovers_without_calling_tools(tmp_path):
     )
 
 
-def test_missing_platform_is_reported_without_installing(tmp_path):
+@pytest.mark.parametrize(
+    ("kind", "config"),
+    [
+        (
+            "skills",
+            {"content": "---\nname: checked-skill\ndescription: A skill\n---\n# Skill"},
+        ),
+        ("prompts", {"content": "Prompt {{task}}", "variables": ["task"]}),
+    ],
+)
+def test_skill_and_prompt_have_no_separate_check_operation(tmp_path, kind, config):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     resource = client.post(
-        "/api/configurations/platforms",
-        json={
-            "name": "unavailable",
-            "config": {"platform": "deepseek_harness", "command": "asomforge-missing-fixture"},
-        },
+        f"/api/configurations/{kind}", json={"name": "resource", "config": config}
     ).json()
-    checked = result(client.post(f"/api/configurations/platforms/{resource['id']}/check"))
-    assert checked["status"] == "failed"
-    assert checked["code"] == "not_installed"
+
+    response = client.post(f"/api/configurations/{kind}/{resource['id']}/check")
+
+    assert response.status_code == 422
+    saved = client.get(f"/api/configurations/{kind}/{resource['id']}").json()
+    assert saved["last_check"] is None
 
 
 def test_mcp_http_auth_failure_is_reported_without_exposing_headers(tmp_path, models_server):

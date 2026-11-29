@@ -141,23 +141,3 @@ def test_native_import_rejects_incompatible_resource_metadata(tmp_path, extra):
         },
     )
     assert response.status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_skill_check_resolves_relative_links_with_dot_segments(tmp_path):
-    from asomforge.runtimes.checks import CheckService
-
-    app = create_app(tmp_path)
-    resource = app.state.service.save(
-        "skills",
-        Draft(
-            name="links",
-            config={
-                "content": "---\nname: links\ndescription: Example\n---\n"
-                "Read [details](./references/details.md#section).",
-            },
-        ),
-        assets={"references/details.md": b"# section"},
-    )
-    checked = await CheckService(app.state.service, tmp_path, 2, 1).run(resource)
-    assert checked["status"] == "passed", checked

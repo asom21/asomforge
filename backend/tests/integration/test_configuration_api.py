@@ -6,6 +6,24 @@ from fastapi.testclient import TestClient
 from asomforge.main import create_app
 
 
+def test_skill_name_and_description_are_derived_from_frontmatter(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    response = client.post(
+        "/api/configurations/skills",
+        json={
+            "config": {
+                "content": (
+                    "---\nname: local-review\ndescription: Review local changes\n---\n\n# Review"
+                )
+            }
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["name"] == "local-review"
+    assert response.json()["description"] == "Review local changes"
+
+
 def test_prompt_survives_restart(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     saved = client.post(
@@ -39,6 +57,20 @@ def test_prompt_survives_restart(tmp_path):
         },
     )
     assert conflict.status_code == 409
+
+
+def test_prompt_variables_are_derived_from_body_even_when_legacy_declarations_disagree(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    response = client.post(
+        "/api/configurations/prompts",
+        json={
+            "name": "任务提示",
+            "config": {"content": "整理 {{goal}} 和 {{context}}。", "variables": ["old"]},
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    assert response.json()["config"]["variables"] == ["goal", "context"]
 
 
 def test_credentials_are_private_and_can_be_preserved_or_removed(tmp_path):
