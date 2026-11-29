@@ -1,10 +1,7 @@
 # 编排各类配置检查，控制超时、并发及结果保存。
 import asyncio
-import posixpath
-import re
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
 
 import httpx
 
@@ -12,18 +9,6 @@ from asomforge.application.configurations import ConfigurationService
 from asomforge.application.model_connections import ModelConnectionService
 from asomforge.domain.configurations import ConfigurationError, Resource
 from asomforge.runtimes.mcp import check_mcp
-from asomforge.runtimes.platforms import check_platform
-
-
-def skill_references(content: str, files: dict) -> list[str]:
-    missing = []
-    for target in re.findall(r"\]\(([^)\s]+)(?:\s+[^)]*)?\)", content):
-        path = unquote(urlsplit(target).path)
-        if urlsplit(target).scheme or not path or path.startswith("/"):
-            continue
-        if posixpath.normpath(path) not in files:
-            missing.append(path)
-    return missing
 
 
 def exception_leaves(error: BaseException):
@@ -44,6 +29,8 @@ class CheckService:
         self.slots = asyncio.Semaphore(concurrency)
 
     async def run(self, resource: Resource) -> dict:
+        if resource.kind in ("skills", "prompts"):
+            raise ConfigurationError("该配置类型没有独立检查操作")
         if resource.kind == "models":
             return await ModelConnectionService(self).run_default(resource)
         cwd = Path(resource.config.get("cwd") or self.root).expanduser()
@@ -64,26 +51,6 @@ class CheckService:
                 self.service.validate(resource.kind, config)
                 if resource.kind == "mcp":
                     result = await check_mcp(config, cwd, self.timeout)
-                elif resource.kind == "platforms":
-                    result = await check_platform(config, cwd)
-                elif resource.kind == "skills":
-                    missing = skill_references(
-                        config["content"], self.service.repository.asset_files(resource.id)
-                    )
-                    result = {
-                        "status": "limited" if missing else "passed",
-                        "code": "structure",
-                        "message": "存在未找到的相对文件引用"
-                        if missing
-                        else "Skill 清单、文件结构与相对引用检查通过",
-                        "details": {"missing_references": missing},
-                    }
-                else:
-                    result = {
-                        "status": "passed",
-                        "code": "structure",
-                        "message": "Prompt 正文与变量声明检查通过",
-                    }
         except (TimeoutError, httpx.TimeoutException):
             result = {
                 "status": "failed",

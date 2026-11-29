@@ -56,10 +56,13 @@ def skill_manifest(content: str) -> dict:
 class SkillConfig(ConfigModel):
     content: str
     skill_name: str = ""
+    skill_description: str = ""
 
     @model_validator(mode="after")
     def validate_manifest(self) -> Self:
-        self.skill_name = skill_manifest(self.content)["name"]
+        manifest = skill_manifest(self.content)
+        self.skill_name = manifest["name"]
+        self.skill_description = manifest["description"]
         return self
 
 
@@ -103,14 +106,7 @@ class PromptConfig(ConfigModel):
 
     @model_validator(mode="after")
     def check_variables(self) -> Self:
-        found = list(dict.fromkeys(VARIABLE.findall(self.content)))
-        if not self.variables:
-            self.variables = found
-        if any(not re.fullmatch(r"[A-Za-z_]\w*", name) for name in self.variables):
-            raise ValueError("变量名称必须以字母或下划线开头")
-        missing = set(found) - set(self.variables)
-        if missing:
-            raise ValueError("缺少变量声明：" + "、".join(sorted(missing)))
+        self.variables = list(dict.fromkeys(VARIABLE.findall(self.content)))
         return self
 
 
@@ -132,7 +128,7 @@ CONFIG_MODELS = {
 
 
 class Draft(ConfigModel):
-    name: Annotated[str, Field(min_length=1, max_length=160)]
+    name: Annotated[str, Field(max_length=160)] = ""
     description: str = ""
     config: dict
     enabled: StrictBool | None = None

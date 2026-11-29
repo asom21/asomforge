@@ -12,7 +12,7 @@
 | 后端 | Python 3.12+、FastAPI、Pydantic | 边界结构校验与 HTTP/SSE 接口 |
 | 存储 | JSON、Skill 目录、私密文件 | 普通资源按 ID 保存；Skill 保留标准包名和相对资料路径 |
 | 连接 | MCP 官方 Python SDK、HTTPX | stdio、Streamable HTTP、SSE；模型目录发现与明确触发的文本生成测试 |
-| 平台 | Codex、Claude Code、DeepSeek Harness 检查适配器 | 仅安装、版本及平台支持的认证状态查询 |
+| 平台 | Codex、DeepSeek Harness 专属适配器 | 自动发现、原生模型摘要和隔离试运行 |
 | 工具链 | pnpm、uv、Prettier、Ruff、pytest | 两端依赖由锁文件固定 |
 | 接口类型 | OpenAPI、openapi-typescript | 从后端结构生成前端资源与请求类型 |
 

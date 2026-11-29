@@ -46,6 +46,10 @@ class ConfigurationService:
     ) -> Resource:
         config = self.validate(kind, draft.config)
         name = draft.name.strip()
+        description = draft.description
+        if kind == "skills":
+            name = config["skill_name"]
+            description = config["skill_description"]
         if not name:
             raise ConfigurationError("名称不能为空")
         with self.repository.transaction():
@@ -81,7 +85,7 @@ class ConfigurationService:
                 id=resource_id or str(uuid4()),
                 kind=kind,
                 name=name,
-                description=draft.description,
+                description=description,
                 enabled=enabled,
                 config=config,
                 secret_refs=refs,

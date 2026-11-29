@@ -11,7 +11,7 @@ from asomforge.main import create_app
 
 def main():
     parser = argparse.ArgumentParser(description="AsomForge 本地配置中心")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--port", type=int, default=8001)
     parser.add_argument("--data-dir", type=Path, help="本地数据根目录，默认项目 doc/")
     args = parser.parse_args()
     # Transport libraries can include request URLs or protocol input in their diagnostic logs.

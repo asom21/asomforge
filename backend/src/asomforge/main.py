@@ -13,11 +13,15 @@ from asomforge.api.configurations import resource_router
 from asomforge.api.contracts import Catalog
 from asomforge.api.imports import import_router
 from asomforge.api.model_connections import model_connection_router
+from asomforge.api.platforms import platform_router
 from asomforge.application.configurations import ConfigurationService
 from asomforge.application.imports import ImportService
 from asomforge.application.model_connections import ModelConnectionService
+from asomforge.application.platforms import PlatformService
 from asomforge.domain.configurations import KINDS, ConfigurationError
+from asomforge.domain.platforms import PLATFORMS
 from asomforge.infrastructure.files import FileRepository
+from asomforge.infrastructure.platforms import PlatformFileRepository
 from asomforge.runtimes.checks import CheckService
 
 
@@ -71,12 +75,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         return {
             "data_directory": str(repository.root),
             "counts": {kind: len(repository.list(kind)) for kind in KINDS},
-            "platforms": ["codex", "claude", "deepseek_harness"],
+            "platforms": PLATFORMS,
         }
 
     app.include_router(resource_router(service))
     app.include_router(check_router(checks))
     app.include_router(model_connection_router(ModelConnectionService(checks)))
+    app.include_router(
+        platform_router(PlatformService(PlatformFileRepository(root), service, checks.timeout))
+    )
     app.include_router(import_router(imports))
     frontend = project_root / "frontend" / "dist"
     if frontend.is_dir():

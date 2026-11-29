@@ -566,6 +566,180 @@
         }
       }
     },
+    "/api/platforms": {
+      "get": {
+        "tags": [
+          "platforms"
+        ],
+        "summary": "List Platforms",
+        "operationId": "list_platforms_api_platforms_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platforms/{platform}/detect": {
+      "post": {
+        "tags": [
+          "platforms"
+        ],
+        "summary": "Detect",
+        "operationId": "detect_api_platforms__platform__detect_post",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PlatformSettingsUpdate"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Draft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDetection"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platforms/{platform}": {
+      "put": {
+        "tags": [
+          "platforms"
+        ],
+        "summary": "Save Platform",
+        "operationId": "save_platform_api_platforms__platform__put",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformSettings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/platforms/{platform}/test": {
+      "post": {
+        "tags": [
+          "platforms"
+        ],
+        "summary": "Test Platform",
+        "operationId": "test_platform_api_platforms__platform__test_post",
+        "parameters": [
+          {
+            "name": "platform",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Platform"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/imports/{kind}/{action}": {
       "post": {
         "summary": "Import Resources",
@@ -723,8 +897,8 @@
           "name": {
             "type": "string",
             "maxLength": 160,
-            "minLength": 1,
-            "title": "Name"
+            "title": "Name",
+            "default": ""
           },
           "description": {
             "type": "string",
@@ -769,7 +943,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "name",
           "config"
         ],
         "title": "Draft"
@@ -945,6 +1118,49 @@
           "results"
         ],
         "title": "ImportResults"
+      },
+      "LegacyPlatform": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "deepseek_harness"
+            ],
+            "title": "Platform"
+          },
+          "command": {
+            "type": "string",
+            "title": "Command",
+            "default": ""
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd",
+            "default": ""
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "platform",
+          "revision"
+        ],
+        "title": "LegacyPlatform"
       },
       "ModelConfig": {
         "properties": {
@@ -1220,6 +1436,282 @@
           "config"
         ],
         "title": "ModelProbeRequest"
+      },
+      "PlatformCatalog": {
+        "properties": {
+          "platforms": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformSettings"
+            },
+            "type": "array",
+            "title": "Platforms"
+          },
+          "legacy": {
+            "items": {
+              "$ref": "#/components/schemas/LegacyPlatform"
+            },
+            "type": "array",
+            "title": "Legacy"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "platforms",
+          "legacy"
+        ],
+        "title": "PlatformCatalog"
+      },
+      "PlatformDetection": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "deepseek_harness"
+            ],
+            "title": "Platform"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "executable_path": {
+            "type": "string",
+            "title": "Executable Path",
+            "default": ""
+          },
+          "config_dir": {
+            "type": "string",
+            "title": "Config Dir",
+            "default": ""
+          },
+          "data_dir": {
+            "type": "string",
+            "title": "Data Dir",
+            "default": ""
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "default": ""
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "default": ""
+          },
+          "authenticated": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Authenticated"
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "protocol": {
+            "type": "string",
+            "title": "Protocol",
+            "default": ""
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "platform",
+          "available",
+          "message"
+        ],
+        "title": "PlatformDetection"
+      },
+      "PlatformSettings": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "deepseek_harness"
+            ],
+            "title": "Platform"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision",
+            "default": 0
+          },
+          "executable_path": {
+            "type": "string",
+            "title": "Executable Path",
+            "default": ""
+          },
+          "config_dir": {
+            "type": "string",
+            "title": "Config Dir",
+            "default": ""
+          },
+          "data_dir": {
+            "type": "string",
+            "title": "Data Dir",
+            "default": ""
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd",
+            "default": ""
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile",
+            "default": ""
+          },
+          "last_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlatformTestResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "platform"
+        ],
+        "title": "PlatformSettings"
+      },
+      "PlatformSettingsUpdate": {
+        "properties": {
+          "platform": {
+            "type": "string",
+            "enum": [
+              "codex",
+              "deepseek_harness"
+            ],
+            "title": "Platform"
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Revision"
+          },
+          "executable_path": {
+            "type": "string",
+            "title": "Executable Path",
+            "default": ""
+          },
+          "config_dir": {
+            "type": "string",
+            "title": "Config Dir",
+            "default": ""
+          },
+          "data_dir": {
+            "type": "string",
+            "title": "Data Dir",
+            "default": ""
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "platform",
+          "revision"
+        ],
+        "title": "PlatformSettingsUpdate"
+      },
+      "PlatformTestResult": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "passed",
+              "limited",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms",
+            "default": 0
+          },
+          "cwd": {
+            "type": "string",
+            "title": "Cwd",
+            "default": ""
+          },
+          "version": {
+            "type": "string",
+            "title": "Version",
+            "default": ""
+          },
+          "provider": {
+            "type": "string",
+            "title": "Provider",
+            "default": ""
+          },
+          "model": {
+            "type": "string",
+            "title": "Model",
+            "default": ""
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted",
+            "default": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "code",
+          "message",
+          "revision"
+        ],
+        "title": "PlatformTestResult"
       },
       "Resource": {
         "properties": {

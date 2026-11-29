@@ -5,7 +5,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 
 import anyio
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from asomforge.api.configurations import require_kind
@@ -41,7 +41,10 @@ def check_router(checks: CheckService) -> APIRouter:
 
     @router.post("/{kind}/{resource_id}/check")
     async def check(kind: str, resource_id: str, request: Request):
-        resource = checks.service.repository.get(require_kind(kind), resource_id)
+        kind = require_kind(kind)
+        if kind not in ("mcp", "models"):
+            raise HTTPException(422, "该配置类型没有独立检查操作")
+        resource = checks.service.repository.get(kind, resource_id)
         return check_stream(request, lambda: checks.run(resource))
 
     return router

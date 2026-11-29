@@ -14,7 +14,7 @@ uv run ruff check src tests
 uv run ruff format --check src tests
 ```
 
-默认监听 http://127.0.0.1:8000，API 文档见 http://127.0.0.1:8000/docs。开发时另开终端按[前端说明](../frontend/README.md)启动 Vite，浏览器访问 http://127.0.0.1:3000，前端将 `/api` 请求代理到本服务。`python -m asomforge --data-dir <目录> --port <端口>` 可覆盖默认位置；修改端口后需同步调整前端 API 代理。生产构建的前端 dist/ 存在时，后端也会提供静态页面。
+默认监听 http://127.0.0.1:8001，API 文档见 http://127.0.0.1:8001/docs。开发时另开终端按[前端说明](../frontend/README.md)启动 Vite，浏览器访问 http://127.0.0.1:5174，前端将 `/api` 请求代理到本服务。`python -m asomforge --data-dir <目录> --port <端口>` 可覆盖默认位置；修改端口后需同步调整前端 API 代理。生产构建的前端 dist/ 存在时，后端也会提供静态页面。
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |

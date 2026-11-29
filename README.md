@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-当前已实现配置中心前后端：五类配置可新增、编辑、删除、导入和独立检查，数据保存在本机文件中。大模型连接支持一份 API 连接管理多个模型、发现候选目录，以及按 OpenAI Chat Completions、Responses、Anthropic Messages 协议发起明确触发的文本连通性测试。Tool 仅保留入口。画布、Agent 执行、调度与恢复引擎尚未实现。
+当前已实现配置中心前后端：Skill、MCP、Prompt 和大模型配置可新增、编辑、删除、导入；Skill 与 Prompt 的元数据从正文派生，MCP 与模型提供明确触发的真实测试。运行平台固定为 Codex 与 DeepSeek Harness，支持自动发现、手动路径和隔离试运行。Tool 仅保留入口。画布、Agent 执行、调度与恢复引擎尚未实现。
 
 第一阶段已确定为配置中心闭环：使用本地文件保存和管理 Skill、MCP、Prompt、大模型和运行平台配置，支持导入及适用的校验与连通性测试。Tool 保留导航和目录位置，暂不实现。后续功能分阶段设计、验证和验收。
 
@@ -74,11 +74,11 @@ AsomForge/
 
 当前交付面向个人电脑运行，不建设登录、注册、多用户或租户体系。界面、后端和 Agent 执行在本地，配置中心以 doc/ 下的文件为准，不引入本地或云端数据库。本地应用停止时任务不继续执行，后续运行记录的存储方式另行设计。
 
-大模型连接与运行平台配置分别管理。执行层通过适配器连接 Codex、Claude Code 或通用 Agent 运行时，具体框架版本、执行接入、恢复实现以及后续数据库需求仍待讨论。
+大模型连接与运行平台配置分别管理。执行层通过适配器连接 Codex 与 DeepSeek Harness，具体执行编排、恢复实现以及后续数据库需求仍待讨论。
 
 ## 开发与启动
 
-需要 Node.js 22.12+、pnpm 10、Python 3.12+ 与 uv。默认开发方式为前后端分开运行：前端使用 3000 端口，后端使用 8000 端口。
+需要 Node.js 22.12+、pnpm 10、Python 3.12+ 与 uv。默认开发方式为前后端分开运行：前端使用 5174 端口，后端使用 8001 端口；8000 不作为本项目端口。
 
 首次在项目根目录安装依赖：
 
@@ -92,16 +92,16 @@ uv sync --project backend --locked --link-mode copy
 终端一，启动后端：
 
 ```powershell
-uv run --project backend python -m asomforge
+uv run --project backend python -m asomforge --port 8001
 ```
 
 终端二，启动前端：
 
 ```powershell
-pnpm --dir frontend dev
+pnpm --dir frontend dev -- --port 5174
 ```
 
-浏览器打开 http://127.0.0.1:3000。前端支持热更新，`/api` 请求由 Vite 代理到 http://127.0.0.1:8000；后端接口文档位于 http://127.0.0.1:8000/docs。前端端口被占用时会报错，不自动切换到其他端口。
+浏览器打开 http://127.0.0.1:5174。前端支持热更新，`/api` 请求由 Vite 代理到 http://127.0.0.1:8001；后端接口文档位于 http://127.0.0.1:8001/docs。端口被占用时应调整启动参数，不停止其他本地服务。
 
 两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；修改后端端口时，也需同步调整 frontend/vite.config.ts 中的 API 代理目标。
 

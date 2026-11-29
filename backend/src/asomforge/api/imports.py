@@ -1,5 +1,5 @@
 # 解析导入请求，提供预览与确认保存接口。
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from starlette.datastructures import UploadFile
 
 from asomforge.api.configurations import require_kind
@@ -46,6 +46,8 @@ def import_router(service: ImportService) -> APIRouter:
     )
     async def import_resources(kind: str, action: str, request: Request):
         resource_kind = require_kind(kind)
+        if resource_kind == "platforms":
+            raise HTTPException(405, "运行平台不支持导入；请编辑两个固定入口")
         if action not in ("preview", "commit"):
             raise ConfigurationError("导入操作不存在", 404)
         try:
