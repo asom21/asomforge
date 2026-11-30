@@ -9,10 +9,11 @@ from mcp.client.sse import sse_client
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
+from asomforge.domain.checks import CheckOutcome, McpCheckDetails
 from asomforge.runtimes.processes import launch_arguments
 
 
-async def check_mcp(config: dict, cwd: str, timeout: float) -> dict:
+async def check_mcp(config: dict, cwd: str, timeout: float) -> CheckOutcome:
     async with AsyncExitStack() as stack:
         if config["type"] == "stdio":
             command, *args = launch_arguments(
@@ -60,17 +61,17 @@ async def check_mcp(config: dict, cwd: str, timeout: float) -> dict:
             )
         )
         initialized = await session.initialize()
-        details = {"transport": config["type"], "protocol": initialized.protocolVersion}
+        details = McpCheckDetails(transport=config["type"], protocol=initialized.protocolVersion)
         capabilities = initialized.capabilities
         if capabilities.tools:
-            details["tools"] = len((await session.list_tools()).tools)
+            details.tools = len((await session.list_tools()).tools)
         if capabilities.resources:
-            details["resources"] = len((await session.list_resources()).resources)
+            details.resources = len((await session.list_resources()).resources)
         if capabilities.prompts:
-            details["prompts"] = len((await session.list_prompts()).prompts)
-        return {
-            "status": "passed",
-            "code": "connected",
-            "details": details,
-            "message": "MCP 握手和能力发现完成，未调用业务工具",
-        }
+            details.prompts = len((await session.list_prompts()).prompts)
+        return CheckOutcome(
+            status="passed",
+            code="connected",
+            details=details,
+            message="MCP 握手和能力发现完成，未调用业务工具",
+        )

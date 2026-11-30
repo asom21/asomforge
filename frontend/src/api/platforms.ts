@@ -9,7 +9,7 @@ export type PlatformSettingsUpdate = components['schemas']['PlatformSettingsUpda
 export type PlatformDetection = components['schemas']['PlatformDetection'];
 export type PlatformCatalog = components['schemas']['PlatformCatalog'];
 type PlatformTestResult = components['schemas']['PlatformTestResult'];
-export type PlatformEvent = PlatformTestResult | { status: 'running'; message: string };
+export type PlatformEvent = PlatformTestResult | components['schemas']['CheckRunningEvent'];
 
 export const platformsApi = {
   list: () => request<PlatformCatalog>('/api/platforms'),

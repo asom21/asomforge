@@ -2,14 +2,16 @@
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import Field
+
+from asomforge.domain.checks import CheckContract
 
 PlatformId = Literal["codex", "deepseek_harness"]
 PLATFORMS: tuple[PlatformId, ...] = ("codex", "deepseek_harness")
 
 
-class PlatformContract(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class PlatformContract(CheckContract):
+    pass
 
 
 class PlatformTestResult(PlatformContract):

@@ -13,6 +13,8 @@ from pydantic import (
     model_validator,
 )
 
+from asomforge.domain.checks import CheckOutcome
+
 Protocol = Literal["openai-chat-completions", "openai-responses", "anthropic-messages"]
 ReasoningEffort = Literal["off", "minimal", "low", "medium", "high", "xhigh"]
 PositiveInt = Annotated[StrictInt, Field(gt=0)]
@@ -148,5 +150,5 @@ class ModelConnectionFailure(Exception):
         self.message = message
         super().__init__(message)
 
-    def result(self) -> dict:
-        return {"status": "failed", "code": self.code, "message": self.message}
+    def result(self) -> CheckOutcome:
+        return CheckOutcome(status="failed", code=self.code, message=self.message)

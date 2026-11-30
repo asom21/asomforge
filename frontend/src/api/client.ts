@@ -8,12 +8,7 @@ export type Kind = Resource['kind'];
 export type Category = Kind | 'tools';
 export type Catalog = components['schemas']['Catalog'];
 export type CheckReport = components['schemas']['CheckResult'];
-export type CheckResult =
-  | CheckReport
-  | (Omit<Partial<CheckReport>, 'status'> & {
-      status: 'running';
-      message: string;
-    });
+export type CheckResult = CheckReport | components['schemas']['CheckRunningEvent'];
 export type ImportPreview = components['schemas']['ImportPreview'];
 export type ImportResults = components['schemas']['ImportResults'];
 

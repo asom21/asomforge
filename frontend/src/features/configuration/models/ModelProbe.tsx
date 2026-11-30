@@ -26,7 +26,7 @@ export function ModelProbe({
   onBusyChange,
 }: Props) {
   const [result, setResult] = useState<{ value: CheckResult; signature: string } | null>(
-    savedResult?.details?.mode === 'generation' ? { value: savedResult, signature } : null,
+    savedResult ? { value: savedResult, signature } : null,
   );
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
@@ -82,12 +82,9 @@ export function ModelProbe({
     }
   }
   const value = result?.value;
-  const preview =
-    value && typeof value.details?.response_preview === 'string'
-      ? value.details.response_preview
-      : '';
-  const latency =
-    value && typeof value.details?.latency_ms === 'number' ? value.details.latency_ms : null;
+  const details = value && value.status !== 'running' ? value.details : undefined;
+  const preview = details && 'response_preview' in details ? (details.response_preview ?? '') : '';
+  const latency = details && 'latency_ms' in details ? details.latency_ms : null;
   return (
     <section className="model-probe" aria-label={`${model.name || model.id || '模型'}连接测试`}>
       <div className="model-probe-actions">
@@ -120,7 +117,9 @@ export function ModelProbe({
               <small>
                 {latency !== null && `${Math.round(latency)} ms · `}
                 {value.checked_at && new Date(value.checked_at).toLocaleString('zh-CN')}
-                {value.details?.persisted === false && !draft ? ' · 配置已更新，结果未登记' : ''}
+                {details && 'persisted' in details && details.persisted === false && !draft
+                  ? ' · 配置已更新，结果未登记'
+                  : ''}
               </small>
             )}
           </div>

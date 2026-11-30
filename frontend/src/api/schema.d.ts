@@ -272,6 +272,8 @@ export interface components {
             code: string;
             /** Message */
             message: string;
+            /** Details */
+            details?: components["schemas"]["EmptyCheckDetails"] | components["schemas"]["McpCheckDetails"] | components["schemas"]["ModelCheckDetails"];
             /** Resource Id */
             resource_id: string;
             /** Revision */
@@ -283,10 +285,20 @@ export interface components {
              * Format: date-time
              */
             checked_at: string;
-            /** Details */
-            details?: {
-                [key: string]: unknown;
-            };
+        };
+        /** CheckRunningEvent */
+        CheckRunningEvent: {
+            /**
+             * Status
+             * @default running
+             * @constant
+             */
+            status: "running";
+            /**
+             * Message
+             * @default 正在连接并检查配置…
+             */
+            message: string;
         };
         /** Draft */
         Draft: {
@@ -311,6 +323,8 @@ export interface components {
             /** Clear Secrets */
             clear_secrets?: string[];
         };
+        /** EmptyCheckDetails */
+        EmptyCheckDetails: Record<string, never>;
         /** EnabledChange */
         EnabledChange: {
             /** Enabled */
@@ -385,6 +399,43 @@ export interface components {
             cwd: string;
             /** Revision */
             revision: number;
+        };
+        /** McpCheckDetails */
+        McpCheckDetails: {
+            /**
+             * Transport
+             * @enum {string}
+             */
+            transport: "stdio" | "http" | "sse";
+            /** Protocol */
+            protocol: string;
+            /** Tools */
+            tools?: number | null;
+            /** Resources */
+            resources?: number | null;
+            /** Prompts */
+            prompts?: number | null;
+        };
+        /** ModelCheckDetails */
+        ModelCheckDetails: {
+            /** Response Preview */
+            response_preview?: string | null;
+            /**
+             * Mode
+             * @default generation
+             * @constant
+             */
+            mode: "generation";
+            /** Model Id */
+            model_id: string;
+            /** Latency Ms */
+            latency_ms: number;
+            /** Persisted */
+            persisted: boolean;
+            /** Model Name */
+            model_name?: string | null;
+            /** Reasoning Effort */
+            reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
         };
         /** ModelConfig */
         ModelConfig: {
@@ -1024,13 +1075,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
                 };
             };
             /** @description Validation Error */
@@ -1090,13 +1141,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
                 };
             };
             /** @description Validation Error */
@@ -1125,13 +1176,13 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Successful Response */
+            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
                 };
             };
             /** @description Validation Error */
@@ -1246,13 +1297,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": string;
+                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["PlatformTestResult"];
                 };
             };
             /** @description Validation Error */

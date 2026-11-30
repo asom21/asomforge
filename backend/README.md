@@ -28,6 +28,8 @@ uv run ruff format --check src tests
 
 模型发现使用 POST `/api/model-connections/discover`，返回可勾选的候选模型；草稿测试使用 POST `/api/model-connections/test`，只临时返回 SSE 结果。已保存单模型测试使用 POST `/api/configurations/models/{id}/test`，携带 revision、model_id 和可选 reasoning_effort；旧模型 `/check` 入口测试默认模型。只有保存版本仍匹配时写入每模型结果。测试发送固定文本，不提供工具、不自动重试；最大输出预算 1024，响应解压后限制 4MiB。发现/测试共享超时和并发限制；断开时取消上游 HTTP。
 
+`domain/checks.py` 定义 CheckOutcome、CheckResult、MCP/模型详情和 CheckRunningEvent。适配器返回结论模型，应用层补齐元数据并在登记前验证；平台继续返回 PlatformTestResult。共享 SSE 在输出边界再次校验并统一 JSON 序列化，OpenAPI 的 text/event-stream 声明 data 帧内 JSON 的进行中/终态联合。内部异常仅返回安全 internal_error、不登记结果；断开和取消释放任务，日志不回显异常原文。旧检查详情不符合新模型时读取报错，不自动修改本地文件；其他仍需的配置兼容保留。
+
 PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 布尔值和当前 `revision`，只切换启用状态；保留正文、配套文件和凭据，过期版本返回 409。旧资源缺少 enabled 字段时按启用读取。
 
 `domain/` 定义资源和结构规则，`application/` 实现保存与导入，`infrastructure/` 实现文件仓储，`runtimes/` 放连接检查适配器，`api/` 处理 HTTP，`main.py` 组装应用。worker/ 仍是后续执行阶段的预留目录。

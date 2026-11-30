@@ -412,10 +412,19 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
             "content": {
-              "application/json": {
-                "schema": {}
+              "text/event-stream": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckRunningEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CheckResult"
+                    }
+                  ]
+                }
               }
             }
           },
@@ -492,11 +501,18 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckRunningEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CheckResult"
+                    }
+                  ]
                 }
               }
             }
@@ -544,11 +560,18 @@
         },
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckRunningEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CheckResult"
+                    }
+                  ]
                 }
               }
             }
@@ -718,11 +741,18 @@
         ],
         "responses": {
           "200": {
-            "description": "Successful Response",
+            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
             "content": {
               "text/event-stream": {
                 "schema": {
-                  "type": "string"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/CheckRunningEvent"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PlatformTestResult"
+                    }
+                  ]
                 }
               }
             }
@@ -856,12 +886,27 @@
             "type": "string",
             "title": "Message"
           },
+          "details": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EmptyCheckDetails"
+              },
+              {
+                "$ref": "#/components/schemas/McpCheckDetails"
+              },
+              {
+                "$ref": "#/components/schemas/ModelCheckDetails"
+              }
+            ],
+            "title": "Details"
+          },
           "resource_id": {
             "type": "string",
             "title": "Resource Id"
           },
           "revision": {
             "type": "integer",
+            "minimum": 0.0,
             "title": "Revision"
           },
           "cwd": {
@@ -872,11 +917,6 @@
             "type": "string",
             "format": "date-time",
             "title": "Checked At"
-          },
-          "details": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Details"
           }
         },
         "additionalProperties": false,
@@ -891,6 +931,24 @@
           "checked_at"
         ],
         "title": "CheckResult"
+      },
+      "CheckRunningEvent": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "running",
+            "title": "Status",
+            "default": "running"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "正在连接并检查配置…"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CheckRunningEvent"
       },
       "Draft": {
         "properties": {
@@ -946,6 +1004,12 @@
           "config"
         ],
         "title": "Draft"
+      },
+      "EmptyCheckDetails": {
+        "properties": {},
+        "additionalProperties": false,
+        "type": "object",
+        "title": "EmptyCheckDetails"
       },
       "EnabledChange": {
         "properties": {
@@ -1161,6 +1225,139 @@
           "revision"
         ],
         "title": "LegacyPlatform"
+      },
+      "McpCheckDetails": {
+        "properties": {
+          "transport": {
+            "type": "string",
+            "enum": [
+              "stdio",
+              "http",
+              "sse"
+            ],
+            "title": "Transport"
+          },
+          "protocol": {
+            "type": "string",
+            "title": "Protocol"
+          },
+          "tools": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tools"
+          },
+          "resources": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resources"
+          },
+          "prompts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "transport",
+          "protocol"
+        ],
+        "title": "McpCheckDetails"
+      },
+      "ModelCheckDetails": {
+        "properties": {
+          "response_preview": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Preview"
+          },
+          "mode": {
+            "type": "string",
+            "const": "generation",
+            "title": "Mode",
+            "default": "generation"
+          },
+          "model_id": {
+            "type": "string",
+            "title": "Model Id"
+          },
+          "latency_ms": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Latency Ms"
+          },
+          "persisted": {
+            "type": "boolean",
+            "title": "Persisted"
+          },
+          "model_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Name"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "minimal",
+                  "low",
+                  "medium",
+                  "high",
+                  "xhigh"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "model_id",
+          "latency_ms",
+          "persisted"
+        ],
+        "title": "ModelCheckDetails"
       },
       "ModelConfig": {
         "properties": {

@@ -20,6 +20,8 @@ pnpm build
 
 主题与模型表单行为使用 Node 自带测试运行器，在本目录执行 `pnpm test`（或 `node --experimental-strip-types --test tests/*.test.ts`）。模型专用模块在 features/configuration/models/，负责嵌套目录、候选选择、能力与推理映射、草稿临时测试和保存版本测试。生成接口类型作为模型字段来源；配置和密钥不会进入 localStorage。
 
+检查与平台试运行的 running/终态类型直接使用生成的 OpenAPI 结构；组件用 status 收窄后读取最终元数据和具体详情，不再手写 Partial 结果。internal_error 显示为本次检查未完成，不将其视为已保存结果。界面不再为旧模型列表检查提供兼容显示分支；旧记录不符合后端新契约时按接口校验错误展示。
+
 以下配置保持标准 JSON 格式，用途在此记录：
 
 | 文件             | 用途                                             |

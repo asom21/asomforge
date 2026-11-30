@@ -2,8 +2,9 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
-from asomforge.api.checks import check_stream
+from asomforge.api.checks import check_stream, event_response
 from asomforge.application.platforms import PlatformService
+from asomforge.domain.checks import INTERNAL_ERROR_MESSAGE, CheckRunningEvent
 from asomforge.domain.configurations import ConfigurationError
 from asomforge.domain.platforms import (
     PLATFORMS,
@@ -12,6 +13,7 @@ from asomforge.domain.platforms import (
     PlatformId,
     PlatformSettings,
     PlatformSettingsUpdate,
+    PlatformTestResult,
 )
 
 
@@ -41,12 +43,26 @@ def platform_router(service: PlatformService) -> APIRouter:
     @router.post(
         "/{platform}/test",
         response_class=StreamingResponse,
-        responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+        response_model=CheckRunningEvent | PlatformTestResult,
+        responses=event_response(PlatformTestResult),
     )
     async def test_platform(platform: str, request: Request):
         platform_id = require_platform(platform)
-        if service.repository.get(platform_id).revision == 0:
+        settings = service.repository.get(platform_id)
+        if settings.revision == 0:
             raise ConfigurationError("请先保存或检测该平台设置")
-        return check_stream(request, lambda: service.test(platform_id))
+        return check_stream(
+            request,
+            lambda: service.test(platform_id),
+            PlatformTestResult,
+            lambda: PlatformTestResult(
+                status="failed",
+                code="internal_error",
+                message=INTERNAL_ERROR_MESSAGE,
+                revision=settings.revision,
+                cwd=settings.cwd,
+                persisted=False,
+            ),
+        )
 
     return router

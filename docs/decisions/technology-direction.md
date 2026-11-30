@@ -30,6 +30,8 @@
 
 模型连接采用一份地址/协议/凭据管理多个模型，每模型声明容量、输入类型和推理档位。管理方式参考 DeepSeek Harness 的模型目录编辑和能力声明，但不引入其整个运行时或内置提供商目录。HTTPX 分别适配 OpenAI Chat Completions、Responses、Anthropic Messages；本地草稿测试临时显示，已保存测试按模型与 revision 登记。能力声明不是已验证能力，Anthropic 思考参数暂不接入通用档位映射。详见[多模型连接设计](../superpowers/specs/2026-11-25-model-connections-design.md)。
 
+检查结果使用 Pydantic 领域模型贯穿调用链：适配器返回 CheckOutcome，应用层补齐资源元数据形成 CheckResult，MCP 与模型详情各有具体类型；固定平台保留 PlatformTestResult。进行中和最终 SSE 事件在输出边界校验并序列化，OpenAPI 提供事件联合类型供前端生成。内部契约或持久化错误返回脱敏 internal_error 终态，不登记成配置检查结果，取消独立处理。不增加全局 HTTP 响应包装，不保留旧检查结果兼容或自动迁移；不符合新模型的本地记录读取报错且保留原文件。详见[结果类型化设计](../superpowers/specs/2026-11-30-typed-check-results-design.md)。
+
 ## 后续再定
 
 画布可评估 React Flow；执行层需要在真实平台接口上设计会话、交接、人工补充和重试。A2A 版本、调度器、状态机、运行数据存储与云端数据库需求在执行阶段讨论。当前未引入 CrewAI、数据库或常驻 worker，也不为未来兼容预建多套存储实现。

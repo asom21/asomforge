@@ -57,6 +57,7 @@ export function CheckPanel({
       controller.current = null;
     }
   }
+  const report = result?.status === 'running' ? null : result;
   return (
     <Modal className="check-dialog" label="配置检查" onClose={onClose}>
       <header className="dialog-header">
@@ -82,22 +83,22 @@ export function CheckPanel({
           {result?.message || (error ? '本次检查未完成' : '准备好后，开始一次独立检查')}
         </h3>
         <p className="muted check-explanation">建立协议连接并发现能力，不调用业务工具。</p>
-        {result?.checked_at && (
+        {report?.checked_at && (
           <dl className="check-meta">
             <dt>配置版本</dt>
-            <dd>r{result.revision}</dd>
+            <dd>r{report.revision}</dd>
             <dt>检查时间</dt>
-            <dd>{new Date(result.checked_at).toLocaleString('zh-CN')}</dd>
+            <dd>{new Date(report.checked_at).toLocaleString('zh-CN')}</dd>
             <dt>工作目录</dt>
             <dd>
-              <code>{result.cwd}</code>
+              <code>{report.cwd}</code>
             </dd>
           </dl>
         )}
-        {result?.details && (
+        {report?.details && (
           <details className="result-details">
             <summary>检查详情</summary>
-            <pre>{JSON.stringify(result.details, null, 2)}</pre>
+            <pre>{JSON.stringify(report.details, null, 2)}</pre>
           </details>
         )}
         {error && (

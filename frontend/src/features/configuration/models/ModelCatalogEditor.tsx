@@ -104,7 +104,7 @@ export function ModelCatalogEditor({
                 默认模型
               </label>
               <span className="model-card-check">
-                {checks[model.id]?.details?.mode === 'generation' ? (
+                {checks[model.id] ? (
                   unchanged ? (
                     <Status check={checks[model.id]} />
                   ) : (

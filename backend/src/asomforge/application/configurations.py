@@ -5,9 +5,9 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
+from asomforge.domain.checks import CheckResult, ModelCheckDetails
 from asomforge.domain.configurations import (
     CONFIG_MODELS,
-    CheckResult,
     ConfigurationError,
     Draft,
     EnabledChange,
@@ -145,7 +145,10 @@ class ConfigurationService:
                 config[field] = values[reference]
         return config
 
-    def record_check(self, resource: Resource, result: dict) -> bool:
+    def record_check(self, resource: Resource, result: CheckResult) -> bool:
+        check = CheckResult.model_validate(result)
+        if check.code == "internal_error":
+            return False
         with self.repository.transaction():
             try:
                 current = self.repository.get(resource.kind, resource.id)
@@ -155,9 +158,8 @@ class ConfigurationService:
                 raise
             if current.revision != resource.revision:
                 return False
-            check = CheckResult.model_validate(result)
             current.last_check = check
-            if resource.kind == "models" and check.details.get("mode") == "generation":
-                current.model_checks[check.details["model_id"]] = check
+            if resource.kind == "models" and isinstance(check.details, ModelCheckDetails):
+                current.model_checks[check.details.model_id] = check
             self.repository.put(current)
             return True

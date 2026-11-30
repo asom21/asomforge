@@ -6,8 +6,9 @@ import anyio
 from fastapi import APIRouter, Request
 from fastapi.responses import Response, StreamingResponse
 
-from asomforge.api.checks import check_stream
+from asomforge.api.checks import check_stream, event_response
 from asomforge.application.model_connections import ModelConnectionService
+from asomforge.domain.checks import CheckResult, CheckRunningEvent
 from asomforge.domain.model_connections import (
     ModelDiscoverRequest,
     ModelDiscovery,
@@ -45,19 +46,31 @@ def model_connection_router(models: ModelConnectionService) -> APIRouter:
     @router.post(
         "/api/model-connections/test",
         response_class=StreamingResponse,
-        responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+        response_model=CheckRunningEvent | CheckResult,
+        responses=event_response(CheckResult),
     )
     async def draft_test(body: ModelProbeRequest, request: Request):
         prepared = models.draft(body)
-        return check_stream(request, lambda: models.run(*prepared))
+        return check_stream(
+            request,
+            lambda: models.run(*prepared),
+            CheckResult,
+            lambda: CheckResult.internal_error(cwd=str(models.checks.root)),
+        )
 
     @router.post(
         "/api/configurations/models/{resource_id}/test",
         response_class=StreamingResponse,
-        responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
+        response_model=CheckRunningEvent | CheckResult,
+        responses=event_response(CheckResult),
     )
     async def saved_test(resource_id: str, body: SavedModelProbeRequest, request: Request):
         prepared = models.saved(resource_id, body)
-        return check_stream(request, lambda: models.run(*prepared))
+        return check_stream(
+            request,
+            lambda: models.run(*prepared),
+            CheckResult,
+            lambda: CheckResult.internal_error(resource_id, body.revision, str(models.checks.root)),
+        )
 
     return router

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from pydantic import ValidationError
 
 from asomforge.application.configurations import validation_message
+from asomforge.domain.checks import CheckOutcome, CheckResult, ModelCheckDetails
 from asomforge.domain.configurations import ConfigurationError, Resource
 from asomforge.domain.model_connections import (
     ModelConfig,
@@ -95,44 +96,46 @@ class ModelConnectionService:
         model: ModelEntry,
         reasoning_effort: str | None,
         resource: Resource | None,
-    ) -> dict:
+    ) -> CheckResult:
         started = monotonic()
         try:
             async with asyncio.timeout(self.checks.timeout), self.checks.slots:
-                result = await generate_text(config, model, reasoning_effort, self.checks.timeout)
+                outcome = await generate_text(config, model, reasoning_effort, self.checks.timeout)
         except TimeoutError:
-            result = {
-                "status": "failed",
-                "code": "timeout",
-                "message": "模型测试超时（包含排队），已关闭本次连接",
-            }
+            outcome = CheckOutcome(
+                status="failed",
+                code="timeout",
+                message="模型测试超时（包含排队），已关闭本次连接",
+            )
         except ModelConnectionFailure as error:
-            result = error.result()
-        details = {
-            **result.get("details", {}),
-            "mode": "generation",
-            "model_id": model.id,
-            "latency_ms": round((monotonic() - started) * 1000),
-            "persisted": False,
-        }
-        if model.name:
-            details["model_name"] = model.name
-        if reasoning_effort is not None:
-            details["reasoning_effort"] = reasoning_effort
-        result.update(
+            outcome = error.result()
+        outcome = CheckOutcome.model_validate(outcome)
+        details = ModelCheckDetails(
+            **outcome.details.model_dump(),
+            model_id=model.id,
+            latency_ms=round((monotonic() - started) * 1000),
+            persisted=resource is not None,
+            model_name=model.name or None,
+            reasoning_effort=reasoning_effort,
+        )
+        result = CheckResult(
+            status=outcome.status,
+            code=outcome.code,
+            message=outcome.message,
             resource_id=resource.id if resource else "",
             revision=resource.revision if resource else 0,
             cwd=str(self.checks.root.resolve()),
-            checked_at=datetime.now(UTC).isoformat(),
+            checked_at=datetime.now(UTC),
             details=details,
         )
+        result.model_dump_json(exclude_unset=True)
         if resource is not None:
-            # The transaction rereads and merges outcomes; no network operation holds its lock.
-            details["persisted"] = True
-            details["persisted"] = self.service.record_check(resource, result)
+            # Network operations finish before the current-version transaction starts.
+            details.persisted = self.service.record_check(resource, result)
+            result.details.persisted = details.persisted
         return result
 
-    async def run_default(self, resource: Resource) -> dict:
+    async def run_default(self, resource: Resource) -> CheckResult:
         try:
             config = ModelConfig.model_validate(self.service.resolved(resource))
             model = self.select(config, None, None)
@@ -142,19 +145,18 @@ class ModelConnectionService:
                 if isinstance(error, ConfigurationError)
                 else validation_message(error)
             )
-            return {
-                "status": "failed",
-                "code": "configuration",
-                "message": message,
-                "resource_id": resource.id,
-                "revision": resource.revision,
-                "cwd": str(self.checks.root.resolve()),
-                "checked_at": datetime.now(UTC).isoformat(),
-                "details": {
-                    "mode": "generation",
-                    "model_id": resource.config.get("default_model_id", ""),
-                    "latency_ms": 0,
-                    "persisted": False,
-                },
-            }
+            return CheckResult(
+                status="failed",
+                code="configuration",
+                message=message,
+                resource_id=resource.id,
+                revision=resource.revision,
+                cwd=str(self.checks.root.resolve()),
+                checked_at=datetime.now(UTC),
+                details=ModelCheckDetails(
+                    model_id=resource.config.get("default_model_id", ""),
+                    latency_ms=0,
+                    persisted=False,
+                ),
+            )
         return await self.run(config, model, None, resource)

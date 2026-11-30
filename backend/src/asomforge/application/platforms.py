@@ -11,6 +11,7 @@ from asomforge.domain.platforms import (
     PlatformId,
     PlatformSettings,
     PlatformSettingsUpdate,
+    PlatformTestResult,
 )
 from asomforge.infrastructure.platforms import PlatformFileRepository
 
@@ -88,7 +89,7 @@ class PlatformService:
                 message="平台检测超时；可检查手动填写的程序路径后重试",
             )
 
-    async def test(self, platform: PlatformId) -> dict:
+    async def test(self, platform: PlatformId) -> PlatformTestResult:
         settings = self.repository.get(platform)
         started = perf_counter()
         if platform == "codex":
@@ -99,7 +100,12 @@ class PlatformService:
             from asomforge.runtimes.harness import test_harness
 
             result = await test_harness(settings, self.timeout)
+        result = PlatformTestResult.model_validate(result)
         result.revision = settings.revision
         result.duration_ms = round((perf_counter() - started) * 1000)
-        result.persisted = self.repository.record_test(result, platform)
-        return result.model_dump(mode="json")
+        result.model_dump_json()
+        if result.code != "internal_error":
+            result.persisted = self.repository.record_test(result, platform)
+        else:
+            result.persisted = False
+        return result

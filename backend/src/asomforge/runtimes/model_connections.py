@@ -3,6 +3,7 @@ import json
 
 import httpx
 
+from asomforge.domain.checks import CheckOutcome, ModelResponseDetails
 from asomforge.domain.model_connections import (
     ModelConfig,
     ModelConnectionFailure,
@@ -229,14 +230,14 @@ def generation_text(protocol: str, data: dict) -> tuple[str, bool, bool]:
 
 async def generate_text(
     config: ModelConfig, model: ModelEntry, reasoning_effort: str | None, timeout: float
-) -> dict:
+) -> CheckOutcome:
     operation, payload = generation_payload(config, model, reasoning_effort)
     data = await request_json(config, "POST", operation, timeout, payload)
     text, tools, truncated = generation_text(config.protocol, data)
     preview = text.strip()
     if config.api_key:
         preview = preview.replace(config.api_key, "[已隐藏凭据]")
-    details = {"response_preview": preview[:240]} if preview else {}
+    details = ModelResponseDetails(response_preview=preview[:240] if preview else None)
     if tools:
         status, code, message = (
             "limited",
@@ -255,4 +256,4 @@ async def generate_text(
             "unexpected_text",
             "已收到模型回复，但未按约定返回连接成功",
         )
-    return {"status": status, "code": code, "message": message, "details": details}
+    return CheckOutcome(status=status, code=code, message=message, details=details)

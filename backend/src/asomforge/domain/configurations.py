@@ -15,6 +15,7 @@ from pydantic import (
     model_validator,
 )
 
+from asomforge.domain.checks import CheckResult
 from asomforge.domain.model_connections import ModelConfig
 
 Kind = Literal["skills", "mcp", "prompts", "models", "platforms"]
@@ -139,17 +140,6 @@ class Draft(ConfigModel):
 class EnabledChange(ConfigModel):
     enabled: StrictBool
     revision: Annotated[int, Field(ge=1)]
-
-
-class CheckResult(ConfigModel):
-    status: Literal["passed", "limited", "failed"]
-    code: str
-    message: str
-    resource_id: str
-    revision: int
-    cwd: str
-    checked_at: datetime
-    details: dict = Field(default_factory=dict)
 
 
 class Resource(ConfigModel):
