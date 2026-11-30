@@ -525,7 +525,7 @@ async def test_inflight_mutation_or_cancel_never_corrupts_saved_resource(
             await task
     else:
         checked = await task
-        assert checked["details"]["persisted"] is False
+        assert checked.details.persisted is False
     if mutation != "delete":
         current = service.repository.get("models", resource.id)
         assert current.last_check is None and current.model_checks == {}
@@ -545,13 +545,13 @@ async def test_timeout_includes_shared_concurrency_queue_and_releases_slot(tmp_p
     await checks.slots.acquire()
     try:
         result = await models.run(*prepared)
-        assert result["code"] == "timeout"
+        assert result.code == "timeout"
         assert provider["requests"] == []
     finally:
         checks.slots.release()
     provider["delay"] = 0.2
     result = await models.run(*prepared)
-    assert result["code"] == "timeout"
+    assert result.code == "timeout"
     assert checks.slots.locked() is False
 
 
@@ -607,7 +607,7 @@ async def test_concurrent_same_version_model_tests_merge_outcomes(tmp_path, prov
         for model_id in ("alpha", "beta")
     ]
     results = await asyncio.gather(*(models.run(*probe) for probe in prepared))
-    assert all(result["details"]["persisted"] for result in results)
+    assert all(result.details.persisted for result in results)
     current = service.repository.get("models", resource.id)
     assert set(current.model_checks) == {"alpha", "beta"}
 

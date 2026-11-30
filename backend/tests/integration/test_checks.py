@@ -153,6 +153,10 @@ def test_mcp_http_auth_failure_is_reported_without_exposing_headers(tmp_path, mo
 
 @pytest.mark.asyncio
 async def test_process_timeout_and_cancel_release_child(tmp_path):
+    from contextlib import suppress
+
+    import psutil
+
     from asomforge.runtimes.processes import run_process
 
     script = tmp_path / "sleeper.py"
@@ -162,24 +166,42 @@ async def test_process_timeout_and_cancel_release_child(tmp_path):
         "pathlib.Path(__file__).with_name('pid').write_text(str(os.getpid()))\n"
         "time.sleep(90)\n"
     )
-    with pytest.raises(TimeoutError):
-        async with asyncio.timeout(0.5):
-            await run_process([sys.executable, str(script)], str(tmp_path), {})
-    import psutil
-
-    assert not psutil.pid_exists(int(marker.read_text()))
-
-    marker.unlink()
-    task = asyncio.create_task(run_process([sys.executable, str(script)], str(tmp_path), {}))
-    for _ in range(100):
+    loop = asyncio.get_running_loop()
+    for cancel in (False, True):
         if marker.exists():
-            break
-        await asyncio.sleep(0.02)
-    assert marker.exists()
-    task.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await task
-    assert not psutil.pid_exists(int(marker.read_text()))
+            marker.unlink()
+        ready = loop.create_future()
+
+        async def run_with_deadline(started):
+            async with asyncio.timeout(None) as deadline:
+                started.set_result(deadline)
+                return await run_process([sys.executable, str(script)], str(tmp_path), {})
+
+        task = asyncio.create_task(run_with_deadline(ready))
+        try:
+            deadline = await ready
+            # Startup is a precondition; measure cleanup only after the child reports its PID.
+            async with asyncio.timeout(10):
+                while not marker.exists():
+                    if task.done():
+                        pytest.fail(f"Child exited before reporting its PID: {await task!r}")
+                    await asyncio.sleep(0.02)
+            pid = int(marker.read_text())
+            if cancel:
+                task.cancel()
+            else:
+                deadline.reschedule(loop.time() + 0.1)
+            with pytest.raises(asyncio.CancelledError if cancel else TimeoutError):
+                await task
+            async with asyncio.timeout(7):
+                while psutil.pid_exists(pid):
+                    await asyncio.sleep(0.02)
+            assert not psutil.pid_exists(pid)
+        finally:
+            if not task.done():
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows CLI wrapper")

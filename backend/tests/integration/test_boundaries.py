@@ -4,6 +4,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from asomforge.domain.checks import CheckResult
 from asomforge.domain.configurations import Draft
 from asomforge.main import create_app
 
@@ -71,7 +72,9 @@ def test_stale_check_cannot_replace_check_on_new_revision(tmp_path):
     current = service.save(
         "prompts", Draft(name="prompt", revision=1, config={"content": "new"}), old.id
     )
-    service.record_check(old, {"status": "passed", "revision": 1})
+    result = CheckResult.internal_error(old.id, old.revision, str(tmp_path))
+    result.code = "structure"
+    assert service.record_check(old, result) is False
     assert service.repository.get("prompts", current.id).last_check is None
 
 

@@ -89,7 +89,7 @@ async def test_mcp_service_reports_timeout(tmp_path, monkeypatch):
     resource = hanging_resource(app, tmp_path)
     checked = await CheckService(app.state.service, tmp_path, 0.1, 1).run(resource)
     assert started.is_set()
-    assert checked["code"] == "timeout", checked
+    assert checked.code == "timeout", checked
     assert app.state.service.repository.get("mcp", resource.id).last_check.code == "timeout"
 
 
