@@ -80,18 +80,8 @@ export function initialConnection(
   resource?: Pick<Resource, 'name' | 'description' | 'config'>,
 ): ConnectionDraft {
   const config = resource?.config ?? {};
-  const rawProtocol = String(config.protocol ?? 'openai-chat-completions');
-  const protocol =
-    rawProtocol === 'openai'
-      ? 'openai-chat-completions'
-      : rawProtocol === 'anthropic'
-        ? 'anthropic-messages'
-        : (rawProtocol as Protocol);
-  const entries = Array.isArray(config.models)
-    ? (config.models as ModelEntry[])
-    : config.model
-      ? [{ id: String(config.model) }]
-      : [];
+  const protocol = String(config.protocol ?? 'openai-chat-completions') as Protocol;
+  const entries = Array.isArray(config.models) ? (config.models as ModelEntry[]) : [];
   const models = entries.length ? entries.map(newModel) : [newModel()];
   return {
     name: resource?.name ?? '',

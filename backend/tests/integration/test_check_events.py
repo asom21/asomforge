@@ -1,11 +1,12 @@
 # 验证类型化 SSE、安全内部错误、不登记和生成事件契约。
+# @author tianjun
 import asyncio
 import json
 
 import pytest
 from fastapi.testclient import TestClient
 
-from asomforge.domain.configurations import Draft
+from asomforge.configuration.resources.contracts import Draft
 from asomforge.main import create_app
 
 
@@ -30,7 +31,7 @@ def test_invalid_and_unexpected_results_emit_safe_terminal_without_persistence(
         if failure == "raise":
             raise TypeError(secret)
         if failure == "forged_instance":
-            from asomforge.domain.checks import CheckOutcome
+            from asomforge.configuration.checks.contracts import CheckOutcome
 
             return CheckOutcome.model_construct(status="broken", code="connected", message=secret)
         return {
@@ -40,7 +41,7 @@ def test_invalid_and_unexpected_results_emit_safe_terminal_without_persistence(
             "details": {"toolz": 1} if failure == "bad_details" else {},
         }
 
-    monkeypatch.setattr("asomforge.runtimes.checks.check_mcp", broken)
+    monkeypatch.setattr("asomforge.runtimes.mcp.check_mcp", broken)
     if failure == "save":
 
         def bad_save(*args):
@@ -75,7 +76,7 @@ def test_model_internal_failure_never_persists(tmp_path, monkeypatch, saved):
     async def broken(*args):
         raise TypeError("model-provider-secret")
 
-    monkeypatch.setattr("asomforge.application.model_connections.generate_text", broken)
+    monkeypatch.setattr("asomforge.runtimes.model_http.generation.generate_text", broken)
     client = TestClient(app, base_url="http://127.0.0.1")
     config = {"base_url": "http://localhost/v1", "models": [{"id": "alpha"}]}
     if saved:
@@ -108,7 +109,7 @@ def test_platform_internal_failure_preserves_shape(tmp_path, monkeypatch):
     async def broken(*args):
         raise RuntimeError("provider-output-secret")
 
-    monkeypatch.setattr("asomforge.runtimes.codex.test_codex", broken)
+    monkeypatch.setattr("asomforge.runtimes.codex.smoke.test_codex", broken)
     client = TestClient(app, base_url="http://127.0.0.1")
     saved = client.put("/api/platforms/codex", json={"platform": "codex", "revision": 0}).json()
     events = frames(client.post("/api/platforms/codex/test"))
@@ -126,7 +127,7 @@ async def test_sse_cancellation_is_not_internal_error():
     from starlette.requests import Request
 
     from asomforge.api.checks import check_stream
-    from asomforge.domain.checks import CheckResult
+    from asomforge.configuration.checks.contracts import CheckResult
 
     cancelled = asyncio.Event()
 
@@ -155,7 +156,7 @@ async def test_closing_stream_consumes_already_failed_task():
     from starlette.requests import Request
 
     from asomforge.api.checks import check_stream
-    from asomforge.domain.checks import CheckResult
+    from asomforge.configuration.checks.contracts import CheckResult
 
     loop = asyncio.get_running_loop()
     reported = []
@@ -185,7 +186,7 @@ async def test_cancel_cleanup_failure_is_consumed_and_safely_logged(caplog):
     from starlette.requests import Request
 
     from asomforge.api.checks import check_stream
-    from asomforge.domain.checks import CheckResult
+    from asomforge.configuration.checks.contracts import CheckResult
 
     started = asyncio.Event()
 

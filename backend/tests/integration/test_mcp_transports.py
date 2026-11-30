@@ -1,4 +1,5 @@
 # 使用受控服务验证 Streamable HTTP 和 SSE 的 MCP 连接。
+# @author tianjun
 import socket
 import subprocess
 import sys

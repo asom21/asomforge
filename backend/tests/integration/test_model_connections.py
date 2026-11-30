@@ -1,4 +1,5 @@
 # 验证模型连接协议、草稿凭据隔离和保存版本测试的真实 HTTP 行为。
+# @author tianjun
 import asyncio
 import gzip
 import json
@@ -6,13 +7,12 @@ import socket
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Event, Thread
-from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
-from asomforge.domain.configurations import Draft, Resource
-from asomforge.main import create_app
+from asomforge.configuration.resources.contracts import Draft
+from asomforge.main import build_services, create_app
 
 PROMPT = "请只回复：连接成功。不要执行命令或修改文件。"
 
@@ -232,48 +232,6 @@ def test_save_rejects_invalid_catalog_and_credentials_in_url(tmp_path, provider,
     )
     assert response.status_code == 422, response.text
     assert "password" not in response.text
-
-
-def test_legacy_reads_normalize_without_rewriting_and_empty_cannot_save_or_test(tmp_path, provider):
-    app = create_app(tmp_path)
-    client = TestClient(app, base_url="http://127.0.0.1")
-    resource = Resource(
-        id=str(uuid4()),
-        kind="models",
-        name="old",
-        revision=7,
-        config={
-            "protocol": "anthropic",
-            "base_url": provider["url"],
-            "model": " legacy ",
-            "api_key": "",
-        },
-    )
-    path = tmp_path / "config" / "models" / f"{resource.id}.json"
-    path.write_text(resource.model_dump_json(exclude={"secret_fields"}))
-    before = path.read_bytes()
-    loaded = client.get(f"/api/configurations/models/{resource.id}").json()
-    assert loaded["revision"] == 7
-    assert loaded["config"]["protocol"] == "anthropic-messages"
-    assert loaded["config"]["models"][0]["id"] == "legacy"
-    assert loaded["config"]["default_model_id"] == "legacy"
-    assert path.read_bytes() == before
-    resource.config["model"] = ""
-    path.write_text(resource.model_dump_json(exclude={"secret_fields"}))
-    loaded = client.get(f"/api/configurations/models/{resource.id}").json()
-    assert loaded["config"]["models"] == []
-    assert (
-        client.put(
-            f"/api/configurations/models/{resource.id}",
-            json={"name": "old", "config": loaded["config"], "revision": 7},
-        ).status_code
-        == 422
-    )
-    response = client.post(
-        f"/api/configurations/models/{resource.id}/test", json={"revision": 7, "model_id": "legacy"}
-    )
-    assert response.status_code == 422
-    assert provider["requests"] == []
 
 
 def test_draft_credentials_require_matching_model_revision_and_clear_prevents_fallback(
@@ -501,15 +459,12 @@ def test_saved_results_merge_and_updates_clear_all_model_checks(tmp_path, provid
 async def test_inflight_mutation_or_cancel_never_corrupts_saved_resource(
     tmp_path, provider, mutation
 ):
-    from asomforge.application.model_connections import ModelConnectionService
-    from asomforge.domain.model_connections import SavedModelProbeRequest
-    from asomforge.runtimes.checks import CheckService
+    from asomforge.configuration.models.contracts import SavedModelProbeRequest
 
     app = create_app(tmp_path)
     service = app.state.service
     resource = service.save("models", Draft(name="fixture", config=config(provider)))
-    checks = CheckService(service, tmp_path, 2, 1)
-    models = ModelConnectionService(checks)
+    _checks, models = build_services(service, tmp_path, 2, 1)
     prepared = models.saved(resource.id, SavedModelProbeRequest(revision=1, model_id="alpha"))
     provider["delay"] = 0.2
     task = asyncio.create_task(models.run(*prepared))
@@ -533,13 +488,10 @@ async def test_inflight_mutation_or_cancel_never_corrupts_saved_resource(
 
 @pytest.mark.asyncio
 async def test_timeout_includes_shared_concurrency_queue_and_releases_slot(tmp_path, provider):
-    from asomforge.application.model_connections import ModelConnectionService
-    from asomforge.domain.model_connections import ModelProbeRequest
-    from asomforge.runtimes.checks import CheckService
+    from asomforge.configuration.models.contracts import ModelProbeRequest
 
     app = create_app(tmp_path)
-    checks = CheckService(app.state.service, tmp_path, 0.05, 1)
-    models = ModelConnectionService(checks)
+    checks, models = build_services(app.state.service, tmp_path, 0.05, 1)
     request = ModelProbeRequest(config=config(provider), model_id="alpha")
     prepared = models.draft(request)
     await checks.slots.acquire()
@@ -592,15 +544,13 @@ async def test_closing_saved_sse_cancels_upstream_http_and_does_not_save(tmp_pat
 
 @pytest.mark.asyncio
 async def test_concurrent_same_version_model_tests_merge_outcomes(tmp_path, provider):
-    from asomforge.application.model_connections import ModelConnectionService
-    from asomforge.domain.model_connections import SavedModelProbeRequest
-    from asomforge.runtimes.checks import CheckService
+    from asomforge.configuration.models.contracts import SavedModelProbeRequest
 
     service = create_app(tmp_path).state.service
     values = config(provider)
     values["models"].append({"id": "beta"})
     resource = service.save("models", Draft(name="fixture", config=values))
-    models = ModelConnectionService(CheckService(service, tmp_path, 3, 3))
+    _checks, models = build_services(service, tmp_path, 3, 3)
     provider["delay"] = 0.1
     prepared = [
         models.saved(resource.id, SavedModelProbeRequest(revision=1, model_id=model_id))
@@ -656,7 +606,7 @@ def test_default_selection_preview_redaction_and_length(tmp_path, provider):
     assert len(checked["details"]["response_preview"]) <= 240
 
 
-def test_import_accepts_legacy_and_new_catalog_but_never_imports_test_metadata(tmp_path, provider):
+def test_import_accepts_new_catalog_but_never_imports_test_metadata(tmp_path, provider):
     client = client_for(tmp_path)
     response = client.post(
         "/api/imports/models/commit",
@@ -665,23 +615,18 @@ def test_import_accepts_legacy_and_new_catalog_but_never_imports_test_metadata(t
                 {
                     "resources": [
                         {
-                            "name": "legacy",
-                            "config": {
-                                "protocol": "openai",
-                                "base_url": provider["url"],
-                                "model": "alpha",
-                            },
+                            "name": "new",
+                            "config": config(provider),
                             "last_check": {"status": "passed"},
                             "model_checks": {"alpha": {"status": "passed"}},
-                        },
-                        {"name": "new", "config": config(provider)},
+                        }
                     ]
                 }
             )
         },
     )
     assert response.status_code == 200, response.text
-    assert [row["status"] for row in response.json()["results"]] == ["saved", "saved"]
+    assert [row["status"] for row in response.json()["results"]] == ["saved"]
     for resource in client.get("/api/configurations/models").json():
         assert resource["config"]["protocol"] == "openai-chat-completions"
         assert resource["config"]["models"][0]["id"] == "alpha"

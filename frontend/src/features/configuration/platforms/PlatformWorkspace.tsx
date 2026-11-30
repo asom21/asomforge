@@ -185,7 +185,6 @@ export function PlatformWorkspace({ onChanged }: { onChanged: () => void }) {
           key={settings.platform}
           settings={settings}
           detection={detections[settings.platform]}
-          legacy={catalog!.legacy.filter((item) => item.platform === settings.platform)}
           onClose={() => setSelected(null)}
           onSaved={updated}
         />

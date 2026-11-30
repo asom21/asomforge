@@ -132,20 +132,6 @@
   color: var(--warning);
   background: var(--warning-soft);
 }
-.legacy-configs {
-  margin-top: 18px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.legacy-configs summary {
-  cursor: pointer;
-}
-.legacy-configs > div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
 @media (max-width: 760px) {
   .platform-toolbar {
     align-items: flex-start;

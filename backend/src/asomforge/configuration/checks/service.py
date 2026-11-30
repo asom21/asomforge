@@ -1,20 +1,28 @@
 # 编排 MCP 与模型检查，控制超时、并发并登记类型化结果。
+# @author tianjun
+from __future__ import annotations
+
 import asyncio
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import anyio
 import httpx
 from mcp.shared.exceptions import McpError
 
-from asomforge.application.configurations import ConfigurationService
-from asomforge.application.model_connections import ModelConnectionService
-from asomforge.domain.checks import CheckOutcome, CheckResult
-from asomforge.domain.configurations import ConfigurationError, Resource
-from asomforge.runtimes.mcp import check_mcp
+from asomforge.configuration.checks.contracts import CheckOutcome, CheckResult
+from asomforge.configuration.errors import ConfigurationError
+from asomforge.configuration.ports import McpProbe
+
+if TYPE_CHECKING:
+    from asomforge.configuration.models.service import ModelConnectionService
+    from asomforge.configuration.resources.contracts import Resource
+    from asomforge.configuration.resources.service import ConfigurationService
 
 
 def exception_leaves(error: BaseException):
+    """递归展开异常组，逐个返回底层异常。"""
     if isinstance(error, BaseExceptionGroup):
         for child in error.exceptions:
             yield from exception_leaves(child)
@@ -23,17 +31,29 @@ def exception_leaves(error: BaseException):
 
 
 class CheckService:
-    def __init__(self, service: ConfigurationService, root: Path, timeout: float, concurrency: int):
-        if timeout <= 0 or concurrency <= 0:
-            raise ValueError("检查超时和并发上限必须为正数")
+    """编排 MCP 与模型检查，控制并发并登记结果。"""
+
+    def __init__(
+        self,
+        service: ConfigurationService,
+        models: ModelConnectionService,
+        mcp_probe: McpProbe,
+        root: Path,
+        timeout: float,
+        slots: asyncio.Semaphore,
+    ):
+        """注入资源服务、模型服务、探针和共享并发槽位。"""
         self.service = service
+        self.models = models
+        self.mcp_probe = mcp_probe
         self.root = root
         self.timeout = timeout
-        self.slots = asyncio.Semaphore(concurrency)
+        self.slots = slots
 
     async def run(self, resource: Resource) -> CheckResult:
+        """按资源类型执行检查，超时或配置错误转为失败结果。"""
         if resource.kind == "models":
-            return await ModelConnectionService(self).run_default(resource)
+            return await self.models.run_default(resource)
         if resource.kind != "mcp":
             raise ConfigurationError("该配置类型没有独立检查操作")
         cwd = Path(resource.config.get("cwd") or self.root).expanduser()
@@ -67,9 +87,10 @@ class CheckService:
         return result
 
     async def _mcp_outcome(self, config: dict, cwd: str) -> CheckOutcome:
-        # Only errors from the runtime adapter describe the remote connection or executable.
+        """调用 MCP 探针，并把连接类异常映射为检查结论。"""
+        # 只有运行时适配器的错误才描述远端连接或可执行程序。
         try:
-            return await check_mcp(config, cwd, self.timeout)
+            return await self.mcp_probe.check(config, cwd, self.timeout)
         except (TimeoutError, httpx.TimeoutException):
             raise
         except FileNotFoundError:

@@ -1,4 +1,5 @@
 # 验证导入预览、冲突处理、Skill 文件安全与输入校验。
+# @author tianjun
 import io
 import json
 import zipfile

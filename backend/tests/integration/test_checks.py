@@ -1,4 +1,5 @@
 # 验证模型文本生成、认证失败、MCP 握手和平台检测结果。
+# @author tianjun
 import asyncio
 import json
 import os
@@ -64,7 +65,8 @@ def test_model_check_uses_saved_key_and_distinguishes_auth(tmp_path, models_serv
             "config": {
                 "base_url": models_server,
                 "api_key": "controlled-key",
-                "model": "controlled-model",
+                "models": [{"id": "controlled-model"}],
+                "default_model_id": "controlled-model",
             },
         },
     ).json()
@@ -180,7 +182,7 @@ async def test_process_timeout_and_cancel_release_child(tmp_path):
         task = asyncio.create_task(run_with_deadline(ready))
         try:
             deadline = await ready
-            # Startup is a precondition; measure cleanup only after the child reports its PID.
+            # 启动是前置条件；只有子进程报告 PID 后才测量清理。
             async with asyncio.timeout(10):
                 while not marker.exists():
                     if task.done():

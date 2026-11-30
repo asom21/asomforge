@@ -17,14 +17,13 @@
 ```mermaid
 flowchart TB
     WEB["前端<br/>frontend"] -->|接口请求与事件订阅| API["接口入口<br/>api"]
-    API --> APP["应用用例<br/>application"]
-    WORKER["执行入口<br/>worker"] --> APP
-    APP --> DOMAIN["核心概念与抽象接口<br/>domain"]
-    INFRA["存储与外部设施<br/>infrastructure"] -. "实现抽象接口" .-> DOMAIN
-    RUNTIME["执行环境适配<br/>runtimes"] -. "实现抽象接口" .-> DOMAIN
+    API --> CONFIG["配置中心上下文<br/>configuration"]
+    INFRA["存储与平台设置<br/>infrastructure"] -. "实现端口" .-> CONFIG
+    RUNTIME["运行时适配<br/>runtimes"] -. "实现端口" .-> CONFIG
+    WORKER["执行入口<br/>worker（预留）"] -. "后续接入执行上下文" .-> CONFIG
 ```
 
-图中箭头表示主要源码依赖方向。应用层在运行时通过抽象接口使用存储和执行能力；具体实现由 main.py 启动组装层注入，不要求领域层依赖这些实现。
+图中箭头表示主要源码依赖方向。`configuration/` 定义资源类型、用例和端口；`api/`、`infrastructure/`、`runtimes/` 作为入站或出站适配器实现边界；具体实现由 main.py 组装注入。后续画布定义与运行执行按产品上下文新增模块，不重新引入跨层同名文件。
 
 当前 main.py 组装配置中心，__main__.py 提供命令入口。
 
@@ -42,14 +41,36 @@ flowchart TB
 
 | 目录 | 负责 | 边界 |
 | --- | --- | --- |
-| `api/` | 输入输出、请求处理与事件接口 | 不直接持有唯一的执行状态 |
-| `application/` | 协作启动、状态推进、交接、问答与恢复用例 | 不绑定具体 CLI 或数据库实现 |
-| `domain/` | 运行概念、状态规则、产物规则和接口抽象 | 不依赖框架和外部系统 |
-| `infrastructure/` | 数据、文件等外部能力实现 | 不重新定义业务概念 |
-| `runtimes/` | 对接实际 Agent 执行环境 | 将外部会话和事件映射到统一模型 |
-| `worker/` | 任务领取、执行入口和生命周期协调 | 复用应用用例和领域规则 |
+| `configuration/` | 配置资源类型、校验、保存/导入/检查用例与端口 | 不依赖 Web、文件系统或运行时 SDK 的具体实现 |
+| `api/` | HTTP/SSE 入站适配器、请求与事件输出 | 不承载业务规则，不持有唯一状态 |
+| `infrastructure/` | 文件仓储与平台设置存储 | 实现 `configuration/ports.py`，不重新定义业务概念 |
+| `runtimes/` | MCP、模型 HTTP、Codex、Harness 出站适配器 | 将外部协议、进程与会话映射到统一结果 |
+| `worker/` | 后台执行入口和生命周期协调 | 预留，后续执行阶段实现 |
 
-已有逻辑架构中的配置管理、交接、人工交互和恢复等职责，后续在应用层与领域层按功能扩展。当前不为每个职责生成空类或额外包。
+模块有多个文件时使用文件夹，文件按职责命名：
+
+```text
+configuration/
+├── resources/     # contracts.py + service.py
+├── checks/        # contracts.py + service.py
+├── models/        # contracts.py + service.py
+├── platforms/     # contracts.py + service.py
+├── imports/       # parsing.py + skills.py + service.py
+├── errors.py
+└── ports.py
+runtimes/
+├── codex/         # detect.py + smoke.py
+├── harness/       # detect.py + smoke.py + patch.py
+├── model_http/    # transport.py + discovery.py + generation.py + probe.py
+├── mcp.py         # 单文件模块保持平铺
+├── processes.py
+├── prompts.py
+└── platform_probe.py
+```
+
+`contracts.py` 放类型与校验，`service.py` 放用例；适配器按生命周期拆分。单文件模块不强行建目录；单个文件约 180 行以内且职责单一时不再拆分。
+
+已有逻辑架构中的交接、人工交互和恢复等职责，后续按产品上下文（画布定义、运行执行）新增模块，沿用同一文件夹与契约/行为分离模式，当前不为这些职责生成空类或额外包。
 
 ## 5. 状态与数据边界
 

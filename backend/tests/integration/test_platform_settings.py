@@ -1,21 +1,15 @@
 # 验证两个固定执行平台的本地设置、版本冲突和不可新增删除约束。
+# @author tianjun
 import json
 
 from fastapi.testclient import TestClient
 
-from asomforge.domain.configurations import Draft
-from asomforge.domain.platforms import PlatformDetection, PlatformTestResult
+from asomforge.configuration.platforms.contracts import PlatformDetection, PlatformTestResult
 from asomforge.main import create_app
 
 
-def test_platform_settings_always_exposes_two_fixed_entries_and_preserves_legacy_resources(
-    tmp_path,
-):
-    app = create_app(tmp_path)
-    legacy = app.state.service.save(
-        "platforms", Draft(name="旧 Codex 设置", config={"platform": "codex", "cwd": "C:/work"})
-    )
-    client = TestClient(app, base_url="http://127.0.0.1")
+def test_platform_settings_always_exposes_two_fixed_entries(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
 
     response = client.get("/api/platforms")
 
@@ -24,7 +18,7 @@ def test_platform_settings_always_exposes_two_fixed_entries_and_preserves_legacy
         "codex",
         "deepseek_harness",
     ]
-    assert client.get("/api/configurations/platforms").json()[0]["id"] == legacy.id
+    assert client.get("/api/configurations/platforms").status_code == 404
 
 
 def test_platform_settings_save_and_revision_conflict(tmp_path):
@@ -77,25 +71,21 @@ def test_fixed_platform_settings_cannot_be_created_deleted_or_extended(tmp_path)
     assert invalid.status_code == 422
 
 
-def test_old_platform_resources_remain_readable_but_are_not_an_editable_platform_catalog(tmp_path):
-    app = create_app(tmp_path)
-    legacy = app.state.service.save(
-        "platforms",
-        Draft(name="旧平台配置", config={"platform": "codex", "cwd": "C:/old-work"}),
-    )
-    client = TestClient(app, base_url="http://127.0.0.1")
+def test_configuration_platform_paths_are_not_resource_kinds(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    missing = "00000000-0000-0000-0000-000000000000"
 
-    assert client.get("/api/configurations/platforms").json()[0]["id"] == legacy.id
+    assert client.get("/api/configurations/platforms").status_code == 404
     assert (
         client.post(
             "/api/configurations/platforms",
-            json={"name": "新条目", "config": {"platform": "claude"}},
+            json={"name": "新条目", "config": {"platform": "codex"}},
         ).status_code
-        == 405
+        == 404
     )
-    assert client.delete(f"/api/configurations/platforms/{legacy.id}").status_code == 405
-    assert client.post(f"/api/configurations/platforms/{legacy.id}/check").status_code == 422
-    assert client.post("/api/imports/platforms/preview", json={"text": "{}"}).status_code == 405
+    assert client.delete(f"/api/configurations/platforms/{missing}").status_code == 404
+    assert client.post(f"/api/configurations/platforms/{missing}/check").status_code == 404
+    assert client.post("/api/imports/platforms/preview", json={"text": "{}"}).status_code == 404
 
 
 def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
@@ -124,8 +114,8 @@ def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
             cwd="C:/temporary",
         )
 
-    monkeypatch.setattr("asomforge.runtimes.codex.detect_codex", detect)
-    monkeypatch.setattr("asomforge.runtimes.codex.test_codex", run)
+    monkeypatch.setattr("asomforge.runtimes.codex.detect.detect_codex", detect)
+    monkeypatch.setattr("asomforge.runtimes.codex.smoke.test_codex", run)
     draft = {
         "platform": "codex",
         "revision": 0,
@@ -160,7 +150,7 @@ def test_detection_can_validate_an_unsaved_manual_path_without_persisting_it(tmp
             message="not executable",
         )
 
-    monkeypatch.setattr("asomforge.runtimes.codex.detect_codex", detect)
+    monkeypatch.setattr("asomforge.runtimes.codex.detect.detect_codex", detect)
     revision = client.get("/api/platforms").json()["platforms"][0]["revision"]
     response = client.post(
         "/api/platforms/codex/detect",

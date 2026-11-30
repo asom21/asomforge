@@ -1,4 +1,5 @@
 # 验证超时和连接断开后，MCP 检查能够释放子进程。
+# @author tianjun
 import asyncio
 import socket
 import sys
@@ -11,9 +12,8 @@ import psutil
 import pytest
 import uvicorn
 
-from asomforge.domain.configurations import Draft
-from asomforge.main import create_app
-from asomforge.runtimes.checks import CheckService
+from asomforge.configuration.resources.contracts import Draft
+from asomforge.main import build_services, create_app
 
 
 def hanging_resource(app, tmp_path):
@@ -53,7 +53,7 @@ async def test_mcp_timeout_closes_sdk_process(tmp_path):
     task = asyncio.create_task(check_with_deadline())
     try:
         deadline = await timeout_ready
-        # Startup is a precondition: only measure timeout cleanup once the PID is known.
+        # 启动是前置条件：只有在拿到 PID 后才测量超时清理。
         async with asyncio.timeout(10):
             while not (tmp_path / "pid").exists():
                 if task.done():
@@ -64,7 +64,7 @@ async def test_mcp_timeout_closes_sdk_process(tmp_path):
         deadline.reschedule(loop.time() + 0.1)
         with pytest.raises(TimeoutError):
             await task
-        # Windows may report a terminating process briefly after the SDK closes its handle.
+        # Windows 可能在 SDK 关闭句柄后短暂报告进程仍在终止。
         async with asyncio.timeout(7):
             while psutil.pid_exists(pid):
                 await asyncio.sleep(0.02)
@@ -84,10 +84,10 @@ async def test_mcp_service_reports_timeout(tmp_path, monkeypatch):
         started.set()
         await asyncio.Event().wait()
 
-    monkeypatch.setattr("asomforge.runtimes.checks.check_mcp", hanging_check)
+    monkeypatch.setattr("asomforge.runtimes.mcp.check_mcp", hanging_check)
     app = create_app(tmp_path)
     resource = hanging_resource(app, tmp_path)
-    checked = await CheckService(app.state.service, tmp_path, 0.1, 1).run(resource)
+    checked = await build_services(app.state.service, tmp_path, 0.1, 1)[0].run(resource)
     assert started.is_set()
     assert checked.code == "timeout", checked
     assert app.state.service.repository.get("mcp", resource.id).last_check.code == "timeout"

@@ -1,6 +1,0 @@
-{
-  "resources": [
-    { "name": "Codex", "config": { "platform": "codex" } },
-    { "name": "DeepSeek Harness", "config": { "platform": "deepseek_harness" } }
-  ]
-}

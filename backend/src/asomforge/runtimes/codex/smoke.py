@@ -1,52 +1,22 @@
-# 发现 Codex 安装与原生模型设置，并通过 App Server 执行隔离试运行。
+# 通过 Codex App Server 执行只读隔离试运行。
+# @author tianjun
 import asyncio
 import json
 import os
-import re
-import shutil
-import signal
-import subprocess
 import tempfile
-import tomllib
 from pathlib import Path
 
-from asomforge.domain.platforms import PlatformDetection, PlatformSettings, PlatformTestResult
-from asomforge.runtimes.processes import run_process
-
-TEST_PROMPT = "Reply with only ASOMFORGE_RUNTIME_OK. Do not use tools or access files."
-
-
-def locate_codex(executable_path: str = "") -> str:
-    if executable_path:
-        path = Path(executable_path).expanduser()
-        return str(path.resolve()) if path.is_file() else ""
-    found = shutil.which("codex")
-    if found:
-        return found
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local"))
-    candidates = sorted(
-        (local / "OpenAI" / "Codex" / "bin").glob("*/*codex.exe"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-    return str(candidates[0]) if candidates else ""
-
-
-def codex_model_summary(config_dir: Path) -> dict[str, str]:
-    path = config_dir.expanduser() / "config.toml"
-    if not path.is_file():
-        return {}
-    config = tomllib.loads(path.read_text("utf-8"))
-    provider_id = config.get("model_provider", "openai")
-    provider = config.get("model_providers", {}).get(provider_id, {})
-    return {
-        "provider": str(provider.get("name") or provider_id),
-        "model": str(config.get("model") or provider.get("model") or ""),
-        "protocol": str(provider.get("wire_api") or "responses"),
-    }
+from asomforge.configuration.platforms.contracts import (
+    PlatformSettings,
+    PlatformTestResult,
+)
+from asomforge.runtimes.codex.detect import detect_codex, locate_codex
+from asomforge.runtimes.processes import terminate
+from asomforge.runtimes.prompts import SMOKE_PROMPT
 
 
 def result_from_codex_events(events: list[dict]) -> tuple[str, str]:
+    """从 App Server 事件中提取最终文本与终态。"""
     text = ""
     terminal = ""
     for event in events:
@@ -61,28 +31,10 @@ def result_from_codex_events(events: list[dict]) -> tuple[str, str]:
     return ("passed", text) if terminal == "completed" and text.strip() else ("failed", "")
 
 
-async def _terminate(process: asyncio.subprocess.Process) -> None:
-    if process.returncode is not None:
-        return
-    if os.name == "nt":
-        await asyncio.to_thread(
-            subprocess.run,
-            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    else:
-        try:
-            os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-    await process.wait()
-
-
 async def _read_response(
     process: asyncio.subprocess.Process, request_id: int, events: list[dict], timeout: float
 ) -> dict:
+    """等待指定 JSON-RPC 响应并收集事件。"""
     while True:
         line = await asyncio.wait_for(process.stdout.readline(), timeout)
         if not line:
@@ -99,6 +51,7 @@ async def _read_response(
 
 
 async def _app_server_smoke(settings: PlatformSettings, timeout: float) -> tuple[str, str]:
+    """在临时目录启动只读 App Server 试运行。"""
     executable = locate_codex(settings.executable_path)
     if not executable:
         return "not_installed", ""
@@ -122,6 +75,7 @@ async def _app_server_smoke(settings: PlatformSettings, timeout: float) -> tuple
         request_id = 0
 
         async def send(method: str, params: dict) -> dict:
+            """发送 JSON-RPC 请求并等待对应响应。"""
             nonlocal request_id
             request_id += 1
             process.stdin.write(
@@ -155,7 +109,7 @@ async def _app_server_smoke(settings: PlatformSettings, timeout: float) -> tuple
                     "turn/start",
                     {
                         "threadId": thread["thread"]["id"],
-                        "input": [{"type": "text", "text": TEST_PROMPT}],
+                        "input": [{"type": "text", "text": SMOKE_PROMPT}],
                         "approvalPolicy": "never",
                         "sandboxPolicy": {"type": "readOnly"},
                     },
@@ -171,59 +125,11 @@ async def _app_server_smoke(settings: PlatformSettings, timeout: float) -> tuple
                         events.append(message)
             return result_from_codex_events(events)
         finally:
-            await _terminate(process)
-
-
-async def detect_codex(settings: PlatformSettings) -> PlatformDetection:
-    executable = locate_codex(settings.executable_path)
-    config_dir = str(
-        Path(settings.config_dir).expanduser()
-        if settings.config_dir
-        else Path(os.environ.get("CODEX_HOME", Path.home() / ".codex")).expanduser()
-    )
-    if not executable:
-        return PlatformDetection(
-            platform="codex",
-            available=False,
-            config_dir=config_dir,
-            message="未找到 Codex；可手动填写 codex 可执行文件路径",
-        )
-    code, output = await run_process([executable, "--version"], os.getcwd(), {})
-    version = re.search(r"\b\d+\.\d+(?:\.\d+)?(?:-[\w.]+)?\b", output)
-    if code != 0 or not version:
-        return PlatformDetection(
-            platform="codex",
-            available=False,
-            executable_path=executable,
-            config_dir=config_dir,
-            message="找到 Codex 路径，但无法读取版本；请核对手动填写的程序",
-        )
-    auth_code, auth_output = await run_process([executable, "login", "status"], os.getcwd(), {})
-    authenticated = (
-        True if auth_code == 0 else False if "not logged in" in auth_output.lower() else None
-    )
-    model = codex_model_summary(Path(config_dir))
-    return PlatformDetection(
-        platform="codex",
-        available=True,
-        executable_path=executable,
-        config_dir=config_dir,
-        version=version.group(),
-        authenticated=authenticated,
-        provider=model.get("provider", ""),
-        model=model.get("model", ""),
-        protocol=model.get("protocol", ""),
-        message=(
-            "已识别程序、版本和认证状态"
-            if authenticated
-            else "程序已安装；请在 Codex 桌面端完成登录"
-            if authenticated is False
-            else "程序已安装；当前版本未公开可确认的认证状态"
-        ),
-    )
+            await terminate(process)
 
 
 async def test_codex(settings: PlatformSettings, timeout: float) -> PlatformTestResult:
+    """校验工作目录、认证和隔离试运行并返回结果。"""
     if settings.cwd and not Path(settings.cwd).expanduser().is_dir():
         return PlatformTestResult(
             status="failed",

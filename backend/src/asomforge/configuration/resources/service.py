@@ -1,36 +1,37 @@
-# 处理配置保存、凭据引用、启用切换和检查结果登记。
+# 保存配置、隔离凭据、切换启用状态并登记检查结果。
+# @author tianjun
 from copy import deepcopy
 from datetime import UTC, datetime
 from uuid import uuid4
 
 from pydantic import ValidationError
 
-from asomforge.domain.checks import CheckResult, ModelCheckDetails
-from asomforge.domain.configurations import (
+from asomforge.configuration.checks.contracts import CheckResult, ModelCheckDetails
+from asomforge.configuration.errors import ConfigurationError, validation_message
+from asomforge.configuration.ports import ConfigurationRepository
+from asomforge.configuration.resources.contracts import (
     CONFIG_MODELS,
-    ConfigurationError,
     Draft,
     EnabledChange,
     Kind,
     Resource,
 )
-from asomforge.domain.ports import ConfigurationRepository
-
-
-def validation_message(error: ValidationError) -> str:
-    return "；".join(
-        f"{'.'.join(map(str, item['loc'])) or 'config'}：{item['msg']}"
-        for item in error.errors(include_input=False, include_url=False)
-    )
 
 
 class ConfigurationService:
+    """保存资源、隔离凭据、切换启用并登记检查结果。"""
+
     def __init__(self, repository: ConfigurationRepository):
+        """注入配置仓储。"""
         self.repository = repository
 
     def validate(self, kind: Kind, config: dict) -> dict:
+        """按资源类型校验配置并返回规范化结果。"""
+        model = CONFIG_MODELS.get(kind)
+        if model is None:
+            raise ConfigurationError("该配置类型不支持保存或测试")
         try:
-            validated = CONFIG_MODELS[kind].model_validate(config).model_dump(mode="json")
+            validated = model.model_validate(config).model_dump(mode="json")
             if kind == "models" and not validated["models"]:
                 raise ConfigurationError("请至少添加一个模型后再保存或测试")
             return validated
@@ -44,6 +45,7 @@ class ConfigurationService:
         resource_id: str | None = None,
         assets: dict[str, bytes] | None = None,
     ) -> Resource:
+        """校验 revision、写入凭据并原子保存资源。"""
         config = self.validate(kind, draft.config)
         name = draft.name.strip()
         description = draft.description
@@ -92,7 +94,7 @@ class ConfigurationService:
                 revision=previous.revision + 1 if previous else 1,
                 created_at=previous.created_at if previous else datetime.now(UTC),
             )
-            # New references leave the old credentials valid if the resource write fails.
+            # 新引用先写入，资源保存失败时旧凭据仍然有效。
             self.repository.write_secrets(values)
             try:
                 self.repository.put(resource, assets)
@@ -105,6 +107,7 @@ class ConfigurationService:
             return resource
 
     def set_enabled(self, kind: Kind, resource_id: str, change: EnabledChange) -> Resource:
+        """在校验版本后切换启用状态。"""
         with self.repository.transaction():
             resource = self.repository.get(kind, resource_id)
             if change.revision != resource.revision:
@@ -124,6 +127,7 @@ class ConfigurationService:
             return updated
 
     def delete(self, kind: Kind, resource_id: str) -> None:
+        """删除资源及其关联的私密值。"""
         with self.repository.transaction():
             resource = self.repository.get(kind, resource_id)
             self.repository.delete(kind, resource_id)
@@ -133,6 +137,7 @@ class ConfigurationService:
             self.repository.write_secrets(values)
 
     def resolved(self, resource: Resource) -> dict:
+        """把私密引用解析为实际配置值。"""
         config = deepcopy(resource.config)
         values = self.repository.read_secrets()
         for field, reference in resource.secret_refs.items():
@@ -146,6 +151,7 @@ class ConfigurationService:
         return config
 
     def record_check(self, resource: Resource, result: CheckResult) -> bool:
+        """仅在资源版本仍匹配时登记检查结果。"""
         check = CheckResult.model_validate(result)
         if check.code == "internal_error":
             return False

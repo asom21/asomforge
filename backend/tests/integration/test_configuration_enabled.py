@@ -1,4 +1,5 @@
 # 验证启用状态持久化、编辑兼容及凭据和 Skill 文件保留。
+# @author tianjun
 import json
 
 from fastapi.testclient import TestClient
@@ -61,7 +62,8 @@ def test_toggle_preserves_private_credentials_and_noop_does_not_change_revision(
             "name": "model",
             "config": {
                 "base_url": "https://example.com/v1",
-                "model": "fixture-model",
+                "models": [{"id": "fixture-model"}],
+                "default_model_id": "fixture-model",
                 "api_key": "controlled-private-key",
             },
         },

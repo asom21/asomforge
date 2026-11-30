@@ -1,4 +1,5 @@
-# 定义配置资源、启用状态与检查结果的校验规则。
+# 定义配置资源类型、启用状态与各分类的运行时校验规则。
+# @author tianjun
 import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
@@ -15,26 +16,22 @@ from pydantic import (
     model_validator,
 )
 
-from asomforge.domain.checks import CheckResult
-from asomforge.domain.model_connections import ModelConfig
+from asomforge.configuration.checks.contracts import CheckResult
+from asomforge.configuration.models.contracts import ModelConfig
 
-Kind = Literal["skills", "mcp", "prompts", "models", "platforms"]
-KINDS: tuple[Kind, ...] = ("skills", "mcp", "prompts", "models", "platforms")
+Kind = Literal["skills", "mcp", "prompts", "models"]
+KINDS: tuple[Kind, ...] = ("skills", "mcp", "prompts", "models")
 VARIABLE = re.compile(r"{{\s*([A-Za-z_]\w*)\s*}}")
 
 
-class ConfigurationError(Exception):
-    def __init__(self, message: str, status: int = 422):
-        self.message = message
-        self.status = status
-        super().__init__(message)
-
-
 class ConfigModel(BaseModel):
+    """配置契约基类，禁止未知字段。"""
+
     model_config = ConfigDict(extra="forbid")
 
 
 def skill_manifest(content: str) -> dict:
+    """解析 SKILL.md frontmatter 并校验名称与描述。"""
     match = re.match(r"\A---\s*\r?\n(.*?)\r?\n---(?:\s*\r?\n|$)", content, re.S)
     if not match:
         raise ValueError("SKILL.md 必须包含 YAML frontmatter")
@@ -55,12 +52,15 @@ def skill_manifest(content: str) -> dict:
 
 
 class SkillConfig(ConfigModel):
+    """校验 Skill 正文并回填名称与描述。"""
+
     content: str
     skill_name: str = ""
     skill_description: str = ""
 
     @model_validator(mode="after")
     def validate_manifest(self) -> Self:
+        """解析 frontmatter 并回填 Skill 元数据。"""
         manifest = skill_manifest(self.content)
         self.skill_name = manifest["name"]
         self.skill_description = manifest["description"]
@@ -68,6 +68,8 @@ class SkillConfig(ConfigModel):
 
 
 class McpConfig(ConfigModel):
+    """描述 stdio、HTTP 或 SSE 连接字段。"""
+
     type: Literal["stdio", "http", "sse"] = "stdio"
     command: StrictStr = ""
     args: list[StrictStr] = Field(default_factory=list)
@@ -79,6 +81,7 @@ class McpConfig(ConfigModel):
     @model_validator(mode="before")
     @classmethod
     def infer_transport(cls, data: dict) -> dict:
+        """根据 command 或 url 推断传输类型。"""
         if not isinstance(data, dict):
             return data
         data = dict(data)
@@ -90,6 +93,7 @@ class McpConfig(ConfigModel):
 
     @model_validator(mode="after")
     def check_connection_fields(self) -> Self:
+        """校验传输类型所需的连接字段。"""
         if self.type == "stdio" and not self.command.strip():
             raise ValueError("stdio 连接需要 command")
         if self.type != "stdio":
@@ -102,21 +106,16 @@ class McpConfig(ConfigModel):
 
 
 class PromptConfig(ConfigModel):
+    """描述 Prompt 正文与变量。"""
+
     content: Annotated[str, Field(min_length=1)]
     variables: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def check_variables(self) -> Self:
+        """从正文提取并去重双花括号变量。"""
         self.variables = list(dict.fromkeys(VARIABLE.findall(self.content)))
         return self
-
-
-class PlatformConfig(ConfigModel):
-    platform: Literal["codex", "claude", "deepseek_harness"]
-    command: str = ""
-    args: list[StrictStr] = Field(default_factory=list)
-    cwd: str | None = None
-    env: dict[str, StrictStr] = Field(default_factory=dict)
 
 
 CONFIG_MODELS = {
@@ -124,11 +123,12 @@ CONFIG_MODELS = {
     "mcp": McpConfig,
     "prompts": PromptConfig,
     "models": ModelConfig,
-    "platforms": PlatformConfig,
 }
 
 
 class Draft(ConfigModel):
+    """保存配置时提交的草稿。"""
+
     name: Annotated[str, Field(max_length=160)] = ""
     description: str = ""
     config: dict
@@ -138,11 +138,15 @@ class Draft(ConfigModel):
 
 
 class EnabledChange(ConfigModel):
+    """启用状态切换请求。"""
+
     enabled: StrictBool
     revision: Annotated[int, Field(ge=1)]
 
 
 class Resource(ConfigModel):
+    """保存到本机的配置资源。"""
+
     schema_version: Literal[1] = 1
     id: str
     kind: Kind
@@ -160,4 +164,5 @@ class Resource(ConfigModel):
     @computed_field
     @property
     def secret_fields(self) -> list[str]:
+        """返回已保存的私密字段名。"""
         return sorted(self.secret_refs)

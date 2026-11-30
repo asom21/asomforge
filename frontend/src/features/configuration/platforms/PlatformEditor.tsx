@@ -13,7 +13,6 @@ import {
 import { errorMessage } from '../../../api/client';
 import {
   platformsApi,
-  type PlatformCatalog,
   type PlatformDetection,
   type PlatformEvent,
   type PlatformSettings,
@@ -42,13 +41,11 @@ function pathsSignature(draft: PlatformSettingsUpdate): string {
 export function PlatformEditor({
   settings,
   detection,
-  legacy,
   onClose,
   onSaved,
 }: {
   settings: PlatformSettings;
   detection?: PlatformDetection;
-  legacy: PlatformCatalog['legacy'];
   onClose: () => void;
   onSaved: (saved: PlatformSettings, detection?: PlatformDetection) => void;
 }) {
@@ -236,32 +233,6 @@ export function PlatformEditor({
               <p className="helper-note">
                 试运行使用 headless Profile；桌面登录与 CLI API 凭据分别校验。
               </p>
-            )}
-            {!!legacy.length && (
-              <details className="legacy-configs">
-                <summary>发现 {legacy.length} 份旧版配置</summary>
-                {legacy.map((item) => (
-                  <div key={item.id}>
-                    <span>
-                      {item.name} · r{item.revision}
-                    </span>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => {
-                        setDraft({
-                          ...draft,
-                          executable_path: item.command || detected?.executable_path || '',
-                          cwd: item.cwd || '',
-                        });
-                        setEvent(null);
-                      }}
-                    >
-                      沿用路径
-                    </button>
-                  </div>
-                ))}
-              </details>
             )}
           </fieldset>
           {event?.status === 'running' && (

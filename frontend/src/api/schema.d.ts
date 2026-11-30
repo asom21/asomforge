@@ -376,30 +376,6 @@ export interface components {
             /** Results */
             results: components["schemas"]["ImportOutcome"][];
         };
-        /** LegacyPlatform */
-        LegacyPlatform: {
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Platform
-             * @enum {string}
-             */
-            platform: "codex" | "deepseek_harness";
-            /**
-             * Command
-             * @default
-             */
-            command: string;
-            /**
-             * Cwd
-             * @default
-             */
-            cwd: string;
-            /** Revision */
-            revision: number;
-        };
         /** McpCheckDetails */
         McpCheckDetails: {
             /**
@@ -528,8 +504,6 @@ export interface components {
         PlatformCatalog: {
             /** Platforms */
             platforms: components["schemas"]["PlatformSettings"][];
-            /** Legacy */
-            legacy: components["schemas"]["LegacyPlatform"][];
         };
         /** PlatformDetection */
         PlatformDetection: {
@@ -717,7 +691,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "skills" | "mcp" | "prompts" | "models" | "platforms";
+            kind: "skills" | "mcp" | "prompts" | "models";
             /** Name */
             name: string;
             /**

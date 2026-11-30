@@ -1,4 +1,5 @@
 # 解析跨平台启动命令，管理检查子进程的输出与清理。
+# @author tianjun
 import asyncio
 import os
 import shutil
@@ -6,10 +7,11 @@ import signal
 import subprocess
 from pathlib import Path
 
-from asomforge.domain.configurations import ConfigurationError
+from asomforge.configuration.errors import ConfigurationError
 
 
 def executable(command: str, cwd: str, env: dict) -> str:
+    """解析命令路径并拒绝不存在的程序。"""
     path = Path(command).expanduser()
     if path.is_absolute() or path.parent != Path("."):
         resolved = path if path.is_absolute() else Path(cwd) / path
@@ -22,13 +24,14 @@ def executable(command: str, cwd: str, env: dict) -> str:
 
 
 def launch_arguments(arguments: list[str], cwd: str, env: dict) -> list[str]:
+    """构造跨平台启动参数并拦截危险批处理字符。"""
     command, *args = arguments
     program = executable(command, cwd, env)
     suffix = Path(program).suffix.lower()
     if os.name == "nt" and suffix == ".ps1":
         return ["powershell.exe", "-NoProfile", "-NonInteractive", "-File", program, *args]
     if os.name == "nt" and suffix in (".cmd", ".bat"):
-        # Batch wrappers require cmd.exe; keep parameters from becoming shell syntax.
+        # 批处理包装需要 cmd.exe，同时避免参数被解释为 shell 语法。
         if any(any(char in arg for char in "&|<>^%!\r\n") for arg in [program, *args]):
             raise ConfigurationError(
                 "Windows 批处理命令参数含 shell 特殊字符，请改用可执行程序路径"
@@ -36,7 +39,28 @@ def launch_arguments(arguments: list[str], cwd: str, env: dict) -> list[str]:
     return [program, *args]
 
 
+async def terminate(process: asyncio.subprocess.Process) -> None:
+    """终止子进程及其进程组。"""
+    if process.returncode is not None:
+        return
+    if os.name == "nt":
+        await asyncio.to_thread(
+            subprocess.run,
+            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    await process.wait()
+
+
 async def run_process(arguments: list[str], cwd: str, env: dict) -> tuple[int, str]:
+    """运行子进程并返回退出码与截断输出。"""
     process = await asyncio.create_subprocess_exec(
         *launch_arguments(arguments, cwd, env),
         cwd=cwd,
@@ -50,18 +74,4 @@ async def run_process(arguments: list[str], cwd: str, env: dict) -> tuple[int, s
         output, _ = await process.communicate()
         return process.returncode, output[:16384].decode("utf-8", errors="replace")
     finally:
-        if process.returncode is None:
-            if os.name == "nt":
-                await asyncio.to_thread(
-                    subprocess.run,
-                    ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                    stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
-                )
-            else:
-                try:
-                    os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-            await process.wait()
+        await terminate(process)

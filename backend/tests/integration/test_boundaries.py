@@ -1,11 +1,12 @@
 # 验证保存失败、凭据隔离、导入元数据和版本边界。
+# @author tianjun
 import json
 
 import pytest
 from fastapi.testclient import TestClient
 
-from asomforge.domain.checks import CheckResult
-from asomforge.domain.configurations import Draft
+from asomforge.configuration.checks.contracts import CheckResult
+from asomforge.configuration.resources.contracts import Draft
 from asomforge.main import create_app
 
 
@@ -17,7 +18,8 @@ def test_failed_resource_write_keeps_old_resource_and_credentials(tmp_path, monk
             name="original",
             config={
                 "base_url": "https://example.com/v1",
-                "model": "fixture-model",
+                "models": [{"id": "fixture-model"}],
+                "default_model_id": "fixture-model",
                 "api_key": "old-secret",
             },
         ),
@@ -36,7 +38,8 @@ def test_failed_resource_write_keeps_old_resource_and_credentials(tmp_path, monk
                 revision=1,
                 config={
                     "base_url": "https://example.com/v1",
-                    "model": "fixture-model",
+                    "models": [{"id": "fixture-model"}],
+                    "default_model_id": "fixture-model",
                     "api_key": "new-secret",
                 },
             ),
@@ -96,7 +99,12 @@ def test_missing_credentials_become_a_check_result_not_an_unhandled_stream_error
         "/api/configurations/models",
         json={
             "name": "missing secret",
-            "config": {"base_url": "https://example.com", "api_key": "key", "model": "fixture"},
+            "config": {
+                "base_url": "https://example.com",
+                "api_key": "key",
+                "models": [{"id": "fixture"}],
+                "default_model_id": "fixture",
+            },
         },
     ).json()
     app.state.service.repository.write_secrets({})

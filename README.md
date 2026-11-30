@@ -32,25 +32,31 @@ AsomForge/
 ├── frontend/                 # TypeScript 前端
 │   ├── README.md
 │   ├── src/
-│   │   ├── app/              # 应用入口、路由和页面组合
+│   │   ├── app/              # 应用入口与页面组合
 │   │   ├── features/
 │   │   │   ├── configuration/ # 配置中心
-│   │   │   ├── workflows/     # 链路画布与定义管理
-│   │   │   └── runs/          # 执行详情、对话与产物
+│   │   │   ├── workflows/     # 链路画布与定义管理（预留）
+│   │   │   └── runs/          # 执行详情、对话与产物（预留）
 │   │   ├── components/       # 通用界面组件
 │   │   ├── api/              # 后端接口访问
 │   │   └── types/            # 前端类型与接口类型入口
 │   ├── public/               # 静态资源
-│   └── tests/                # 前端测试预留
+│   └── tests/                # 前端测试
 ├── backend/                  # Python 后端
 │   ├── README.md
 │   ├── src/asomforge/
 │   │   ├── api/              # HTTP 与事件接口
-│   │   ├── application/      # 用例、协作推进和交接协调
-│   │   ├── domain/           # 核心概念、状态与规则
-│   │   ├── infrastructure/   # 存储及外部设施实现
-│   │   ├── runtimes/         # 执行环境适配
-│   │   └── worker/           # 后台执行入口与任务领取
+│   │   ├── configuration/    # 配置中心模块
+│   │   │   ├── resources/    # 资源契约与用例
+│   │   │   ├── checks/       # 检查契约与编排
+│   │   │   ├── models/       # 模型连接契约与用例
+│   │   │   ├── platforms/    # 平台设置契约与用例
+│   │   │   ├── imports/      # 导入解析、Skill 包与提交
+│   │   │   ├── errors.py
+│   │   │   └── ports.py
+│   │   ├── infrastructure/   # 文件仓储与平台设置存储
+│   │   ├── runtimes/         # 出站适配器：codex/、harness/、model_http/、mcp.py
+│   │   └── worker/           # 后台执行入口（预留）
 │   └── tests/
 │       ├── unit/
 │       └── integration/

@@ -1,11 +1,10 @@
-# 协调固定平台设置、遗留配置展示、自动发现与试运行结果登记。
+# 协调固定平台设置、检测与试运行结果登记。
+# @author tianjun
 import asyncio
 from time import perf_counter
 
-from asomforge.application.configurations import ConfigurationService
-from asomforge.domain.configurations import ConfigurationError
-from asomforge.domain.platforms import (
-    PLATFORMS,
+from asomforge.configuration.errors import ConfigurationError
+from asomforge.configuration.platforms.contracts import (
     PlatformCatalog,
     PlatformDetection,
     PlatformId,
@@ -13,42 +12,31 @@ from asomforge.domain.platforms import (
     PlatformSettingsUpdate,
     PlatformTestResult,
 )
-from asomforge.infrastructure.platforms import PlatformFileRepository
+from asomforge.configuration.ports import PlatformProbe, PlatformSettingsStore
 
 
 class PlatformService:
-    def __init__(
-        self,
-        repository: PlatformFileRepository,
-        configurations: ConfigurationService,
-        timeout: float,
-    ):
+    """协调固定平台设置、检测和试运行登记。"""
+
+    def __init__(self, repository: PlatformSettingsStore, probe: PlatformProbe, timeout: float):
+        """注入设置仓储、平台探针与超时。"""
         self.repository = repository
-        self.configurations = configurations
+        self.probe = probe
         self.timeout = timeout
 
     def list(self) -> PlatformCatalog:
-        legacy = [
-            {
-                "id": item.id,
-                "name": item.name,
-                "platform": item.config.get("platform"),
-                "command": item.config.get("command", ""),
-                "cwd": item.config.get("cwd") or "",
-                "revision": item.revision,
-            }
-            for item in self.configurations.repository.list("platforms")
-            if item.config.get("platform") in PLATFORMS
-        ]
-        return PlatformCatalog(platforms=self.repository.list(), legacy=legacy)
+        """返回两个固定平台及其最近结果。"""
+        return PlatformCatalog(platforms=self.repository.list())
 
     def save(self, platform: PlatformId, draft: PlatformSettingsUpdate) -> PlatformSettings:
+        """校验草稿并保存平台设置。"""
         return self.repository.save(self._settings_from_draft(platform, draft))
 
     @staticmethod
     def _settings_from_draft(
         platform: PlatformId, draft: PlatformSettingsUpdate
     ) -> PlatformSettings:
+        """把保存草稿转换为平台设置并校验字段。"""
         if draft.platform != platform:
             raise ConfigurationError("平台类型与当前设置入口不匹配")
         if platform == "codex" and draft.data_dir:
@@ -70,18 +58,13 @@ class PlatformService:
     async def detect(
         self, platform: PlatformId, draft: PlatformSettingsUpdate | None = None
     ) -> PlatformDetection:
+        """调用平台探针，超时转为不可用结果。"""
         settings = (
             self._settings_from_draft(platform, draft) if draft else self.repository.get(platform)
         )
         try:
             async with asyncio.timeout(self.timeout):
-                if platform == "codex":
-                    from asomforge.runtimes.codex import detect_codex
-
-                    return await detect_codex(settings)
-                from asomforge.runtimes.harness import detect_harness
-
-                return await detect_harness(settings)
+                return await self.probe.detect(platform, settings)
         except TimeoutError:
             return PlatformDetection(
                 platform=platform,
@@ -90,16 +73,10 @@ class PlatformService:
             )
 
     async def test(self, platform: PlatformId) -> PlatformTestResult:
+        """执行隔离试运行并登记当前版本结果。"""
         settings = self.repository.get(platform)
         started = perf_counter()
-        if platform == "codex":
-            from asomforge.runtimes.codex import test_codex
-
-            result = await test_codex(settings, self.timeout)
-        else:
-            from asomforge.runtimes.harness import test_harness
-
-            result = await test_harness(settings, self.timeout)
+        result = await self.probe.test(platform, settings, self.timeout)
         result = PlatformTestResult.model_validate(result)
         result.revision = settings.revision
         result.duration_ms = round((perf_counter() - started) * 1000)

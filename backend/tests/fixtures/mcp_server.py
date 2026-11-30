@@ -1,4 +1,5 @@
 # 提供用于握手和能力发现验证的受控 MCP 测试服务。
+# @author tianjun
 import argparse
 
 from mcp.server.fastmcp import FastMCP

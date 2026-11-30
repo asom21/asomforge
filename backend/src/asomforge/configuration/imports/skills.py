@@ -1,14 +1,17 @@
 # 解包 Skill 资源并校验清单、大小和文件路径。
+# @author tianjun
 import io
 import re
 import stat
 import zipfile
 from pathlib import PurePosixPath
 
-from asomforge.domain.configurations import ConfigurationError, skill_manifest
+from asomforge.configuration.errors import ConfigurationError
+from asomforge.configuration.resources.contracts import skill_manifest
 
 
 def safe_path(name: str) -> str:
+    """规范化并拒绝越界或含冒号的路径。"""
     name = name.replace("\\", "/")
     path = PurePosixPath(name)
     if path.is_absolute() or ".." in path.parts or re.match(r"^[A-Za-z]:", name):
@@ -19,6 +22,7 @@ def safe_path(name: str) -> str:
 
 
 def skill_packages(files: dict[str, bytes], size_limit: int) -> list[tuple[dict, dict]]:
+    """解包 Skill 文件并返回正文与配套资源。"""
     expanded = {}
     unpacked_size = 0
     for name, content in files.items():

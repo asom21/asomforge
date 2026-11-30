@@ -1,4 +1,5 @@
 # 验证配置持久化、版本冲突以及凭据的保存与清除。
+# @author tianjun
 import json
 
 from fastapi.testclient import TestClient
@@ -80,9 +81,10 @@ def test_credentials_are_private_and_can_be_preserved_or_removed(tmp_path):
         json={
             "name": "本地模型",
             "config": {
-                "protocol": "openai",
+                "protocol": "openai-chat-completions",
                 "base_url": "http://localhost:1234/v1",
-                "model": "example",
+                "models": [{"id": "example"}],
+                "default_model_id": "example",
                 "api_key": "test-private-value",
             },
         },

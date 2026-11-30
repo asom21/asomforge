@@ -1,13 +1,17 @@
 # 验证检查编排全程返回领域结果，并在未登记路径仍执行严格校验。
+# @author tianjun
 from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
 
-from asomforge.domain.checks import CheckOutcome, CheckResult, McpCheckDetails
-from asomforge.domain.configurations import Draft
-from asomforge.main import create_app
-from asomforge.runtimes.checks import CheckService
+from asomforge.configuration.checks.contracts import (
+    CheckOutcome,
+    CheckResult,
+    McpCheckDetails,
+)
+from asomforge.configuration.resources.contracts import Draft
+from asomforge.main import build_services, create_app
 
 
 def save_mcp(app):
@@ -24,10 +28,10 @@ async def test_check_service_returns_typed_result_and_records_details(tmp_path, 
             details=McpCheckDetails(transport="stdio", protocol="v1", tools=0),
         )
 
-    monkeypatch.setattr("asomforge.runtimes.checks.check_mcp", connected)
+    monkeypatch.setattr("asomforge.runtimes.mcp.check_mcp", connected)
     app = create_app(tmp_path)
     resource = save_mcp(app)
-    result = await CheckService(app.state.service, tmp_path, 1, 1).run(resource)
+    result = await build_services(app.state.service, tmp_path, 1, 1)[0].run(resource)
     assert isinstance(result, CheckResult)
     assert result.details.tools == 0
     stored = app.state.service.repository.get("mcp", resource.id).last_check
@@ -43,9 +47,9 @@ async def test_invalid_result_is_checked_even_after_resource_deleted(tmp_path, m
         app.state.service.delete("mcp", resource.id)
         return {"status": "passsed", "code": "connected", "message": "不合法"}
 
-    monkeypatch.setattr("asomforge.runtimes.checks.check_mcp", invalid)
+    monkeypatch.setattr("asomforge.runtimes.mcp.check_mcp", invalid)
     with pytest.raises(ValidationError):
-        await CheckService(app.state.service, tmp_path, 1, 1).run(resource)
+        await build_services(app.state.service, tmp_path, 1, 1)[0].run(resource)
 
 
 def test_legacy_details_rejected_without_rewriting(tmp_path):

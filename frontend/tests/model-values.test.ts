@@ -1,4 +1,4 @@
-// 验证模型表单容量解析、旧配置转换、候选合并和默认模型约束。
+// 验证模型表单容量解析、候选合并和默认模型约束。
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -11,24 +11,6 @@ test('容量按十进制 K/M 解析，空白保持未声明，拒绝无效与小
   for (const raw of ['0', '-1', 'abc', '1.2', 'Infinity']) {
     assert.throws(() => values.parseCapacity(raw));
   }
-});
-
-test('旧单模型配置保留连接和默认模型，API Key 不回显', () => {
-  const draft = values.initialConnection({
-    name: '旧连接',
-    description: '',
-    config: {
-      protocol: 'openai',
-      base_url: 'https://example.com/v1',
-      model: 'old-model',
-      api_key: '',
-    },
-  });
-  assert.equal(draft.protocol, 'openai-chat-completions');
-  assert.equal(draft.models[0].id, 'old-model');
-  assert.equal(draft.defaultModelKey, draft.models[0].key);
-  assert.equal(draft.apiKey, '');
-  assert.equal(values.connectionConfig(draft).default_model_id, 'old-model');
 });
 
 test('候选追加不覆盖同 ID 的手工能力和默认选择', () => {

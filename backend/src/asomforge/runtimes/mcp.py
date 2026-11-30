@@ -1,4 +1,5 @@
 # 通过 MCP SDK 完成握手和能力发现，不调用业务工具。
+# @author tianjun
 import os
 from contextlib import AsyncExitStack
 from datetime import timedelta
@@ -9,11 +10,12 @@ from mcp.client.sse import sse_client
 from mcp.client.stdio import stdio_client
 from mcp.client.streamable_http import streamable_http_client
 
-from asomforge.domain.checks import CheckOutcome, McpCheckDetails
+from asomforge.configuration.checks.contracts import CheckOutcome, McpCheckDetails
 from asomforge.runtimes.processes import launch_arguments
 
 
 async def check_mcp(config: dict, cwd: str, timeout: float) -> CheckOutcome:
+    """完成 MCP 握手并按声明能力发现工具与资源。"""
     async with AsyncExitStack() as stack:
         if config["type"] == "stdio":
             command, *args = launch_arguments(
@@ -75,3 +77,11 @@ async def check_mcp(config: dict, cwd: str, timeout: float) -> CheckOutcome:
             details=details,
             message="MCP 握手和能力发现完成，未调用业务工具",
         )
+
+
+class McpCheckProbe:
+    """把 MCP 检查函数适配为配置探针。"""
+
+    async def check(self, config: dict, cwd: str, timeout: float) -> CheckOutcome:
+        """调用 MCP 检查并返回类型化结论。"""
+        return await check_mcp(config, cwd, timeout)

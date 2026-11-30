@@ -1,20 +1,25 @@
-# 定义固定运行平台的设置、自动发现结果与试运行记录。
+# 定义固定运行平台设置、检测结果与目录契约。
+# @author tianjun
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import Field
 
-from asomforge.domain.checks import CheckContract
+from asomforge.configuration.checks.contracts import CheckContract
 
 PlatformId = Literal["codex", "deepseek_harness"]
 PLATFORMS: tuple[PlatformId, ...] = ("codex", "deepseek_harness")
 
 
 class PlatformContract(CheckContract):
+    """固定平台契约基类。"""
+
     pass
 
 
 class PlatformTestResult(PlatformContract):
+    """记录平台试运行结果。"""
+
     status: Literal["passed", "limited", "failed"]
     code: str
     message: str
@@ -29,6 +34,8 @@ class PlatformTestResult(PlatformContract):
 
 
 class PlatformSettings(PlatformContract):
+    """保存单个固定平台的本地设置。"""
+
     platform: PlatformId
     revision: Annotated[int, Field(ge=0)] = 0
     executable_path: str = ""
@@ -40,6 +47,8 @@ class PlatformSettings(PlatformContract):
 
 
 class PlatformSettingsUpdate(PlatformContract):
+    """接收平台设置的保存草稿。"""
+
     platform: PlatformId
     revision: Annotated[int, Field(ge=0)]
     executable_path: str = ""
@@ -48,21 +57,15 @@ class PlatformSettingsUpdate(PlatformContract):
     cwd: str = ""
 
 
-class LegacyPlatform(PlatformContract):
-    id: str
-    name: str
-    platform: PlatformId
-    command: str = ""
-    cwd: str = ""
-    revision: int
-
-
 class PlatformCatalog(PlatformContract):
+    """返回两个固定平台的设置列表。"""
+
     platforms: list[PlatformSettings]
-    legacy: list[LegacyPlatform]
 
 
 class PlatformDetection(PlatformContract):
+    """记录平台安装、认证与模型摘要。"""
+
     platform: PlatformId
     available: bool
     executable_path: str = ""

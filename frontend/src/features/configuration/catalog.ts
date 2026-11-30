@@ -76,7 +76,5 @@ export function summary(resource: Resource): string {
       ]
         .filter(Boolean)
         .join(' · ');
-    case 'platforms':
-      return [platformNames[String(c.platform)], c.cwd || '默认工作目录'].join(' / ');
   }
 }

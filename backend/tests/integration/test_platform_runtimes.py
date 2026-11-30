@@ -1,16 +1,10 @@
 # 验证平台原生模型摘要只读取允许展示的配置字段。
-from asomforge.domain.platforms import PlatformSettings
-from asomforge.runtimes.codex import (
-    codex_model_summary,
-    detect_codex,
-    result_from_codex_events,
-)
-from asomforge.runtimes.harness import (
-    detect_harness,
-    harness_failure_code,
-    harness_model_summary,
-    result_from_harness_events,
-)
+# @author tianjun
+from asomforge.configuration.platforms.contracts import PlatformSettings
+from asomforge.runtimes.codex.detect import codex_model_summary, detect_codex
+from asomforge.runtimes.codex.smoke import result_from_codex_events
+from asomforge.runtimes.harness.detect import detect_harness, harness_model_summary
+from asomforge.runtimes.harness.smoke import harness_failure_code, result_from_harness_events
 
 
 def test_codex_model_summary_reads_selected_provider_and_wire_protocol_without_secrets(tmp_path):
@@ -36,7 +30,7 @@ async def test_codex_detection_returns_manual_install_and_authentication(monkeyp
     async def fake_process(arguments, cwd, env):
         return (0, "codex-cli 1.2.3") if arguments[-1] == "--version" else (0, "Logged in")
 
-    monkeypatch.setattr("asomforge.runtimes.codex.run_process", fake_process)
+    monkeypatch.setattr("asomforge.runtimes.codex.detect.run_process", fake_process)
     result = await detect_codex(
         PlatformSettings(
             platform="codex",
@@ -65,7 +59,7 @@ async def test_harness_detection_reads_effective_headless_model_without_auth_val
     async def fake_process(arguments, cwd, env):
         return (0, "0.2.1") if "--version" in arguments else (0, default_config)
 
-    monkeypatch.setattr("asomforge.runtimes.harness.run_process", fake_process)
+    monkeypatch.setattr("asomforge.runtimes.harness.detect.run_process", fake_process)
     result = await detect_harness(
         PlatformSettings(
             platform="deepseek_harness",

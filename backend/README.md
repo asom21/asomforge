@@ -24,15 +24,15 @@ uv run ruff format --check src tests
 | ASOMFORGE_IMPORT_LIMIT | 16777216 | 导入文件及解压后内容的大小上限，单位字节 |
 | ASOMFORGE_LOG_LEVEL | info | 服务日志等级 |
 
-资源接口在 `/api/configurations/{kind}`；导入在 `/api/imports/{kind}/preview` 和 `/commit`；检查使用 POST `/api/configurations/{kind}/{id}/check`，返回 SSE。客户端断开后取消检查并释放连接、子进程。Tool 不在可写类型中。
+资源接口在 `/api/configurations/{kind}`；导入在 `/api/imports/{kind}/preview` 和 `/commit`；检查使用 POST `/api/configurations/{kind}/{id}/check`，返回 SSE。客户端断开后取消检查并释放连接、子进程。Tool 与运行平台不属于配置资源类型；运行平台使用 `/api/platforms` 固定入口。
 
-模型发现使用 POST `/api/model-connections/discover`，返回可勾选的候选模型；草稿测试使用 POST `/api/model-connections/test`，只临时返回 SSE 结果。已保存单模型测试使用 POST `/api/configurations/models/{id}/test`，携带 revision、model_id 和可选 reasoning_effort；旧模型 `/check` 入口测试默认模型。只有保存版本仍匹配时写入每模型结果。测试发送固定文本，不提供工具、不自动重试；最大输出预算 1024，响应解压后限制 4MiB。发现/测试共享超时和并发限制；断开时取消上游 HTTP。
+模型发现使用 POST `/api/model-connections/discover`，返回可勾选的候选模型；草稿测试使用 POST `/api/model-connections/test`，只临时返回 SSE 结果。已保存单模型测试使用 POST `/api/configurations/models/{id}/test`，携带 revision、model_id 和可选 reasoning_effort；`/check` 入口测试默认模型。只有保存版本仍匹配时写入每模型结果。测试发送固定文本，不提供工具、不自动重试；最大输出预算 1024，响应解压后限制 4MiB。发现/测试共享超时和并发限制；断开时取消上游 HTTP。
 
-`domain/checks.py` 定义 CheckOutcome、CheckResult、MCP/模型详情和 CheckRunningEvent。适配器返回结论模型，应用层补齐元数据并在登记前验证；平台继续返回 PlatformTestResult。共享 SSE 在输出边界再次校验并统一 JSON 序列化，OpenAPI 的 text/event-stream 声明 data 帧内 JSON 的进行中/终态联合。内部异常仅返回安全 internal_error、不登记结果；断开和取消释放任务，日志不回显异常原文。旧检查详情不符合新模型时读取报错，不自动修改本地文件；其他仍需的配置兼容保留。
+`configuration/checks/contracts.py` 定义 CheckOutcome、CheckResult、MCP/模型详情和 CheckRunningEvent；`configuration/checks/service.py` 负责检查编排。适配器返回结论模型，用例层补齐元数据并在登记前验证；平台继续返回 PlatformTestResult。共享 SSE 在输出边界再次校验并统一 JSON 序列化，OpenAPI 的 text/event-stream 声明 data 帧内 JSON 的进行中/终态联合。内部异常仅返回安全 internal_error、不登记结果；断开和取消释放任务，日志不回显异常原文。旧单模型字段、旧平台资源条目和旧检查详情不再兼容读取；严格详情校验仍保留，不自动修改本地文件。
 
-PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 布尔值和当前 `revision`，只切换启用状态；保留正文、配套文件和凭据，过期版本返回 409。旧资源缺少 enabled 字段时按启用读取。
+PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 布尔值和当前 `revision`，只切换启用状态；保留正文、配套文件和凭据，过期版本返回 409。缺少 enabled 字段时按当前格式默认值读取为启用。
 
-`domain/` 定义资源和结构规则，`application/` 实现保存与导入，`infrastructure/` 实现文件仓储，`runtimes/` 放连接检查适配器，`api/` 处理 HTTP，`main.py` 组装应用。worker/ 仍是后续执行阶段的预留目录。
+`configuration/` 是配置中心模块：`resources/`、`checks/`、`models/`、`platforms/`、`imports/` 各自把契约（`contracts.py`）与用例（`service.py`）分开；`errors.py`、`ports.py` 跨主题共享。`api/` 处理 HTTP/SSE，`infrastructure/` 实现文件仓储与平台设置存储，`runtimes/` 按平台放置 `codex/`、`harness/`、`model_http/` 适配器；`main.py` 组装应用并注入适配器。worker/ 仍是后续执行阶段的预留目录；画布与执行上下文实现时再建模块并沿用同一文件夹模式。
 
 更新接口后在本目录执行 `uv run python -m asomforge.export_openapi`，再到前端执行 `pnpm api:generate`。提交 OpenAPI 与生成类型，避免两端手工维护同一份接口结构。
 

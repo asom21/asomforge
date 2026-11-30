@@ -5,7 +5,7 @@ import { readEventStream } from './events';
 export type Resource = components['schemas']['Resource'];
 export type Draft = components['schemas']['Draft'];
 export type Kind = Resource['kind'];
-export type Category = Kind | 'tools';
+export type Category = Kind | 'tools' | 'platforms';
 export type Catalog = components['schemas']['Catalog'];
 export type CheckReport = components['schemas']['CheckResult'];
 export type CheckResult = CheckReport | components['schemas']['CheckRunningEvent'];

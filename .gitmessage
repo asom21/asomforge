@@ -1,0 +1,13 @@
+# 提交信息模板：类型 + 范围 + 中文摘要，正文列出变更与影响。
+#
+# 示例：
+# refactor(backend): 按模块拆分配置中心
+#
+# - 配置中心按 resources/checks/models/platforms/imports 分文件夹
+# - 删除旧平台资源兼容并重新生成接口类型
+#
+# 类型：feat | fix | refactor | docs | test | style | chore | perf | build | ci
+# 范围：backend | frontend | docs | config | deps | 具体模块名
+# 摘要：中文、动词开头、不超过 50 字
+# 正文：分条说明“改了什么、为什么、影响范围”
+# 页脚：可选，例如 Refs: #123

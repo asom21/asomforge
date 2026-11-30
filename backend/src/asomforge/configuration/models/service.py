@@ -1,15 +1,22 @@
 # 编排模型发现、草稿凭据解析和指定保存版本的单模型测试。
+# @author tianjun
+from __future__ import annotations
+
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from time import monotonic
 from typing import TYPE_CHECKING
 
 from pydantic import ValidationError
 
-from asomforge.application.configurations import validation_message
-from asomforge.domain.checks import CheckOutcome, CheckResult, ModelCheckDetails
-from asomforge.domain.configurations import ConfigurationError, Resource
-from asomforge.domain.model_connections import (
+from asomforge.configuration.checks.contracts import (
+    CheckOutcome,
+    CheckResult,
+    ModelCheckDetails,
+)
+from asomforge.configuration.errors import ConfigurationError, validation_message
+from asomforge.configuration.models.contracts import (
     ModelConfig,
     ModelConnectionFailure,
     ModelDiscoverRequest,
@@ -17,18 +24,33 @@ from asomforge.domain.model_connections import (
     ModelProbeRequest,
     SavedModelProbeRequest,
 )
-from asomforge.runtimes.model_connections import discover_models, generate_text
+from asomforge.configuration.ports import ModelProbe
 
 if TYPE_CHECKING:
-    from asomforge.runtimes.checks import CheckService
+    from asomforge.configuration.resources.contracts import Resource
+    from asomforge.configuration.resources.service import ConfigurationService
 
 
 class ModelConnectionService:
-    def __init__(self, checks: "CheckService"):
-        self.checks = checks
-        self.service = checks.service
+    """编排模型发现、草稿解析和保存版本测试。"""
+
+    def __init__(
+        self,
+        service: ConfigurationService,
+        probe: ModelProbe,
+        root: Path,
+        timeout: float,
+        slots: asyncio.Semaphore,
+    ):
+        """注入资源服务、模型探针、超时与共享并发槽位。"""
+        self.service = service
+        self.probe = probe
+        self.root = root
+        self.timeout = timeout
+        self.slots = slots
 
     def draft_config(self, request: ModelDiscoverRequest) -> ModelConfig:
+        """解析草稿配置，并按需回填已保存的 API Key。"""
         config = request.config.model_copy(deep=True)
         if request.resource_id is not None:
             with self.service.repository.transaction():
@@ -46,6 +68,7 @@ class ModelConnectionService:
     def select(
         self, config: ModelConfig, model_id: str | None, reasoning_effort: str | None
     ) -> ModelEntry:
+        """选择待测模型并校验文本与推理档位。"""
         selected = (model_id if model_id is not None else config.default_model_id).strip()
         model = next((item for item in config.models if item.id == selected), None)
         if model is None:
@@ -63,11 +86,13 @@ class ModelConnectionService:
         return model
 
     def draft(self, request: ModelProbeRequest) -> tuple:
+        """准备未保存连接的测试参数。"""
         config = self.draft_config(request)
         model = self.select(config, request.model_id, request.reasoning_effort)
         return config, model, request.reasoning_effort, None
 
     def saved(self, resource_id: str, request: SavedModelProbeRequest) -> tuple:
+        """读取保存版本并准备测试参数。"""
         with self.service.repository.transaction():
             resource = self.service.repository.get("models", resource_id)
             if resource.kind != "models":
@@ -79,10 +104,11 @@ class ModelConnectionService:
         return config, model, request.reasoning_effort, resource
 
     async def discover(self, request: ModelDiscoverRequest) -> list[ModelEntry]:
+        """调用模型探针读取目录，并转换超时或失败。"""
         config = self.draft_config(request)
         try:
-            async with asyncio.timeout(self.checks.timeout), self.checks.slots:
-                return await discover_models(config, self.checks.timeout)
+            async with asyncio.timeout(self.timeout), self.slots:
+                return await self.probe.discover(config, self.timeout)
         except TimeoutError as error:
             raise ConfigurationError("模型发现超时，已关闭本次连接", 504) from error
         except ModelConnectionFailure as error:
@@ -97,10 +123,11 @@ class ModelConnectionService:
         reasoning_effort: str | None,
         resource: Resource | None,
     ) -> CheckResult:
+        """执行文本测试，记录延迟并按版本登记结果。"""
         started = monotonic()
         try:
-            async with asyncio.timeout(self.checks.timeout), self.checks.slots:
-                outcome = await generate_text(config, model, reasoning_effort, self.checks.timeout)
+            async with asyncio.timeout(self.timeout), self.slots:
+                outcome = await self.probe.generate(config, model, reasoning_effort, self.timeout)
         except TimeoutError:
             outcome = CheckOutcome(
                 status="failed",
@@ -124,18 +151,19 @@ class ModelConnectionService:
             message=outcome.message,
             resource_id=resource.id if resource else "",
             revision=resource.revision if resource else 0,
-            cwd=str(self.checks.root.resolve()),
+            cwd=str(self.root.resolve()),
             checked_at=datetime.now(UTC),
             details=details,
         )
         result.model_dump_json(exclude_unset=True)
         if resource is not None:
-            # Network operations finish before the current-version transaction starts.
+            # 网络操作先结束，再进入当前版本的事务登记。
             details.persisted = self.service.record_check(resource, result)
             result.details.persisted = details.persisted
         return result
 
     async def run_default(self, resource: Resource) -> CheckResult:
+        """测试默认模型，配置错误转为失败结果。"""
         try:
             config = ModelConfig.model_validate(self.service.resolved(resource))
             model = self.select(config, None, None)
@@ -151,7 +179,7 @@ class ModelConnectionService:
                 message=message,
                 resource_id=resource.id,
                 revision=resource.revision,
-                cwd=str(self.checks.root.resolve()),
+                cwd=str(self.root.resolve()),
                 checked_at=datetime.now(UTC),
                 details=ModelCheckDetails(
                     model_id=resource.config.get("default_model_id", ""),

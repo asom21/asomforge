@@ -1,16 +1,19 @@
 # 解析导入请求，提供预览与确认保存接口。
-from fastapi import APIRouter, HTTPException, Request
+# @author tianjun
+from fastapi import APIRouter, Request
 from starlette.datastructures import UploadFile
 
 from asomforge.api.configurations import require_kind
 from asomforge.api.contracts import ImportPreview, ImportResults
-from asomforge.application.imports import ImportService, parse_json
-from asomforge.domain.configurations import ConfigurationError
+from asomforge.configuration.errors import ConfigurationError
+from asomforge.configuration.imports.parsing import parse_json
+from asomforge.configuration.imports.service import ImportService
 
 
 async def read_import_source(
     request: Request, size_limit: int
 ) -> tuple[str, str, dict[str, bytes]]:
+    """读取 multipart 或 JSON 导入请求并限制大小。"""
     if "multipart/form-data" in request.headers.get("content-type", ""):
         form = await request.form(max_part_size=size_limit)
         files = {}
@@ -37,6 +40,7 @@ async def read_import_source(
 
 
 def import_router(service: ImportService) -> APIRouter:
+    """创建导入预览与提交路由。"""
     router = APIRouter(prefix="/api/imports")
 
     @router.post(
@@ -45,9 +49,8 @@ def import_router(service: ImportService) -> APIRouter:
         response_model_exclude_none=True,
     )
     async def import_resources(kind: str, action: str, request: Request):
+        """解析导入来源并按动作预览或提交。"""
         resource_kind = require_kind(kind)
-        if resource_kind == "platforms":
-            raise HTTPException(405, "运行平台不支持导入；请编辑两个固定入口")
         if action not in ("preview", "commit"):
             raise ConfigurationError("导入操作不存在", 404)
         try:

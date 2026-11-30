@@ -1,10 +1,11 @@
 # 验证检查结果的运行时类型、详情约束与现有字段省略语义。
+# @author tianjun
 from datetime import UTC, datetime
 
 import pytest
 from pydantic import ValidationError
 
-from asomforge.domain import checks
+from asomforge.configuration.checks import contracts as checks
 
 
 def result_fields():

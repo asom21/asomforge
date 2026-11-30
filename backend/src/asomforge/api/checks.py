@@ -1,4 +1,5 @@
 # 提供类型化检查事件流，在内部错误或断开时安全反馈并清理任务。
+# @author tianjun
 import asyncio
 import logging
 import traceback
@@ -9,15 +10,16 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from asomforge.api.configurations import require_kind
-from asomforge.domain.checks import CheckResult, CheckRunningEvent
-from asomforge.domain.platforms import PlatformTestResult
-from asomforge.runtimes.checks import CheckService
+from asomforge.configuration.checks.contracts import CheckResult, CheckRunningEvent
+from asomforge.configuration.checks.service import CheckService
+from asomforge.configuration.platforms.contracts import PlatformTestResult
 
 logger = logging.getLogger(__name__)
 
 
 def _log_internal_error(error: Exception) -> None:
-    # Never log exception text, source lines, inputs, or local variables.
+    """记录内部异常类型与代码位置，不输出敏感内容。"""
+    # 不记录异常原文、源码行、输入或局部变量。
     locations = " > ".join(
         f"{frame.name}:{frame.lineno}" for frame in traceback.extract_tb(error.__traceback__)
     )
@@ -25,6 +27,7 @@ def _log_internal_error(error: Exception) -> None:
 
 
 def event_response(result_type: type[CheckResult] | type[PlatformTestResult]) -> dict:
+    """声明 SSE 终态结果的 OpenAPI 响应结构。"""
     return {
         200: {
             "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
@@ -48,7 +51,10 @@ def check_stream[Terminal: (CheckResult, PlatformTestResult)](
     result_type: type[Terminal],
     on_error: Callable[[], Terminal],
 ) -> StreamingResponse:
+    """在后台执行检查，输出进行中与终态事件。"""
+
     async def events():
+        """读取任务结果，处理断开、异常和清理。"""
         task = asyncio.create_task(run())
         try:
             yield "data: " + CheckRunningEvent().model_dump_json() + "\n\n"
@@ -58,7 +64,7 @@ def check_stream[Terminal: (CheckResult, PlatformTestResult)](
                 await asyncio.wait({task}, timeout=0.2)
             try:
                 result = result_type.model_validate(await task)
-                # MCP failures historically omit absent details in SSE, not in stored GET results.
+                # MCP 失败在 SSE 中省略缺失详情，但已保存结果仍保留字段。
                 exclude = (
                     {"details"}
                     if isinstance(result, CheckResult) and "details" not in result.model_fields_set
@@ -90,6 +96,7 @@ def check_stream[Terminal: (CheckResult, PlatformTestResult)](
 
 
 def check_router(checks: CheckService) -> APIRouter:
+    """创建 MCP 与模型的检查事件路由。"""
     router = APIRouter(prefix="/api/configurations")
 
     @router.post(
@@ -99,6 +106,7 @@ def check_router(checks: CheckService) -> APIRouter:
         responses=event_response(CheckResult),
     )
     async def check(kind: str, resource_id: str, request: Request):
+        """校验类型并启动单次检查事件流。"""
         kind = require_kind(kind)
         if kind not in ("mcp", "models"):
             raise HTTPException(422, "该配置类型没有独立检查操作")

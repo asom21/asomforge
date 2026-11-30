@@ -844,8 +844,7 @@
                 "skills",
                 "mcp",
                 "prompts",
-                "models",
-                "platforms"
+                "models"
               ]
             },
             "type": "object",
@@ -1182,49 +1181,6 @@
           "results"
         ],
         "title": "ImportResults"
-      },
-      "LegacyPlatform": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "title": "Name"
-          },
-          "platform": {
-            "type": "string",
-            "enum": [
-              "codex",
-              "deepseek_harness"
-            ],
-            "title": "Platform"
-          },
-          "command": {
-            "type": "string",
-            "title": "Command",
-            "default": ""
-          },
-          "cwd": {
-            "type": "string",
-            "title": "Cwd",
-            "default": ""
-          },
-          "revision": {
-            "type": "integer",
-            "title": "Revision"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "platform",
-          "revision"
-        ],
-        "title": "LegacyPlatform"
       },
       "McpCheckDetails": {
         "properties": {
@@ -1642,20 +1598,12 @@
             },
             "type": "array",
             "title": "Platforms"
-          },
-          "legacy": {
-            "items": {
-              "$ref": "#/components/schemas/LegacyPlatform"
-            },
-            "type": "array",
-            "title": "Legacy"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "platforms",
-          "legacy"
+          "platforms"
         ],
         "title": "PlatformCatalog"
       },
@@ -1928,8 +1876,7 @@
               "skills",
               "mcp",
               "prompts",
-              "models",
-              "platforms"
+              "models"
             ],
             "title": "Kind"
           },
