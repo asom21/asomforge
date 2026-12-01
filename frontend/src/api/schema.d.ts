@@ -11,7 +11,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Health */
+        /**
+         * Health
+         * @description 返回服务健康状态与版本。
+         */
         get: operations["health_api_health_get"];
         put?: never;
         post?: never;
@@ -28,7 +31,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Catalog */
+        /**
+         * Catalog
+         * @description 汇总数据目录、资源计数和固定平台列表。
+         */
         get: operations["catalog_api_catalog_get"];
         put?: never;
         post?: never;
@@ -45,10 +51,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Resources */
+        /**
+         * List Resources
+         * @description 按类型列出已保存的配置资源。
+         */
         get: operations["list_resources_api_configurations__kind__get"];
         put?: never;
-        /** Create Resource */
+        /**
+         * Create Resource
+         * @description 校验并保存新配置，返回保存后的资源。
+         */
         post: operations["create_resource_api_configurations__kind__post"];
         delete?: never;
         options?: never;
@@ -63,16 +75,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Resource */
+        /**
+         * Get Resource
+         * @description 按 ID 读取单个配置资源。
+         */
         get: operations["get_resource_api_configurations__kind___resource_id__get"];
-        /** Update Resource */
+        /**
+         * Update Resource
+         * @description 校验 revision 后更新已有配置。
+         */
         put: operations["update_resource_api_configurations__kind___resource_id__put"];
         post?: never;
-        /** Delete Resource */
+        /**
+         * Delete Resource
+         * @description 删除配置及其关联的私密值。
+         */
         delete: operations["delete_resource_api_configurations__kind___resource_id__delete"];
         options?: never;
         head?: never;
-        /** Set Enabled */
+        /**
+         * Set Enabled
+         * @description 切换资源启用状态并清除旧检查结果。
+         */
         patch: operations["set_enabled_api_configurations__kind___resource_id__patch"];
         trace?: never;
     };
@@ -83,7 +107,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Skill Files */
+        /**
+         * Skill Files
+         * @description 列出 Skill 包内的配套文件与大小。
+         */
         get: operations["skill_files_api_configurations_skills__resource_id__files_get"];
         put?: never;
         post?: never;
@@ -102,7 +129,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Check */
+        /**
+         * Check
+         * @description 校验类型并启动单次检查事件流。
+         */
         post: operations["check_api_configurations__kind___resource_id__check_post"];
         delete?: never;
         options?: never;
@@ -119,7 +149,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Discover */
+        /**
+         * Discover
+         * @description 发现端点模型；客户端断开时取消请求。
+         */
         post: operations["discover_api_model_connections_discover_post"];
         delete?: never;
         options?: never;
@@ -136,7 +169,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Draft Test */
+        /**
+         * Draft Test
+         * @description 对未保存的模型连接草稿执行文本测试。
+         */
         post: operations["draft_test_api_model_connections_test_post"];
         delete?: never;
         options?: never;
@@ -153,7 +189,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Saved Test */
+        /**
+         * Saved Test
+         * @description 对指定保存版本的模型执行文本测试。
+         */
         post: operations["saved_test_api_configurations_models__resource_id__test_post"];
         delete?: never;
         options?: never;
@@ -168,7 +207,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Platforms */
+        /**
+         * List Platforms
+         * @description 返回两个固定平台及其最近试运行结果。
+         */
         get: operations["list_platforms_api_platforms_get"];
         put?: never;
         post?: never;
@@ -187,7 +229,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Detect */
+        /**
+         * Detect
+         * @description 使用已保存或手动草稿设置探测平台。
+         */
         post: operations["detect_api_platforms__platform__detect_post"];
         delete?: never;
         options?: never;
@@ -203,7 +248,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Save Platform */
+        /**
+         * Save Platform
+         * @description 校验 revision 后保存平台设置。
+         */
         put: operations["save_platform_api_platforms__platform__put"];
         post?: never;
         delete?: never;
@@ -221,7 +269,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Test Platform */
+        /**
+         * Test Platform
+         * @description 启动平台隔离试运行的 SSE 事件流。
+         */
         post: operations["test_platform_api_platforms__platform__test_post"];
         delete?: never;
         options?: never;
@@ -238,8 +289,227 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import Resources */
+        /**
+         * Import Resources
+         * @description 解析导入来源并按动作预览或提交。
+         */
         post: operations["import_resources_api_imports__kind___action__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workflows
+         * @description 列出全部 Workflow。
+         */
+        get: operations["list_workflows_api_workflows_get"];
+        put?: never;
+        /**
+         * Create Workflow
+         * @description 创建并保存新的 Workflow。
+         */
+        post: operations["create_workflow_api_workflows_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{workflow_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workflow
+         * @description 读取单个 Workflow。
+         */
+        get: operations["get_workflow_api_workflows__workflow_id__get"];
+        /**
+         * Update Workflow
+         * @description 校验 revision 后保存 Workflow。
+         */
+        put: operations["update_workflow_api_workflows__workflow_id__put"];
+        post?: never;
+        /**
+         * Delete Workflow
+         * @description 删除没有活动 Run 的 Workflow。
+         */
+        delete: operations["delete_workflow_api_workflows__workflow_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workflows/{workflow_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workflow Runs
+         * @description 列出某个 Workflow 的运行摘要。
+         */
+        get: operations["list_workflow_runs_api_workflows__workflow_id__runs_get"];
+        put?: never;
+        /**
+         * Start Run
+         * @description 启动一次 Workflow 运行。
+         */
+        post: operations["start_run_api_workflows__workflow_id__runs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Runs
+         * @description 列出运行摘要。
+         */
+        get: operations["list_runs_api_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Detail
+         * @description 读取运行详情。
+         */
+        get: operations["run_detail_api_runs__run_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/nodes/{node_run_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer
+         * @description 回答节点的 ask_user 问题。
+         */
+        post: operations["answer_api_runs__run_id__nodes__node_run_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel
+         * @description 取消运行。
+         */
+        post: operations["cancel_api_runs__run_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/nodes/{node_run_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry
+         * @description 手动重试失败节点。
+         */
+        post: operations["retry_api_runs__run_id__nodes__node_run_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Artifact Content
+         * @description 读取产物正文。
+         */
+        get: operations["artifact_content_api_runs__run_id__artifacts__artifact_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Events
+         * @description 以 SSE 推送运行事件，支持 Last-Event-ID。
+         */
+        get: operations["run_events_api_runs__run_id__events_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -250,7 +520,81 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Catalog */
+        /**
+         * AgentNode
+         * @description 画布中的一个 Agent 节点。
+         */
+        AgentNode: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Prompt */
+            prompt: string;
+            /** Model Id */
+            model_id: string;
+            /** Skill Ids */
+            skill_ids?: string[];
+            /** Mcp Ids */
+            mcp_ids?: string[];
+            /**
+             * Allow Questions
+             * @default false
+             */
+            allow_questions: boolean;
+            position?: components["schemas"]["NodePosition"];
+        };
+        /**
+         * AnswerRequest
+         * @description 回答待回答问题的请求。
+         */
+        AnswerRequest: {
+            /** Answer */
+            answer: string;
+        };
+        /**
+         * Artifact
+         * @description 节点正式提交的产物索引。
+         */
+        Artifact: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /** Attempt Id */
+            attempt_id: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "text" | "json";
+            /** Path */
+            path: string;
+            /** Size */
+            size: number;
+            /** Sha256 */
+            sha256: string;
+            /** Contract */
+            contract?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * Catalog
+         * @description 描述配置目录、资源计数和固定平台。
+         */
         Catalog: {
             /** Data Directory */
             data_directory: string;
@@ -261,7 +605,10 @@ export interface components {
             /** Platforms */
             platforms: string[];
         };
-        /** CheckResult */
+        /**
+         * CheckResult
+         * @description 关联资源版本的完整检查结果。
+         */
         CheckResult: {
             /**
              * Status
@@ -286,7 +633,10 @@ export interface components {
              */
             checked_at: string;
         };
-        /** CheckRunningEvent */
+        /**
+         * CheckRunningEvent
+         * @description 检查进行中的 SSE 事件。
+         */
         CheckRunningEvent: {
             /**
              * Status
@@ -300,7 +650,10 @@ export interface components {
              */
             message: string;
         };
-        /** Draft */
+        /**
+         * Draft
+         * @description 保存配置时提交的草稿。
+         */
         Draft: {
             /**
              * Name
@@ -323,9 +676,28 @@ export interface components {
             /** Clear Secrets */
             clear_secrets?: string[];
         };
-        /** EmptyCheckDetails */
+        /**
+         * Edge
+         * @description 节点之间的依赖和产物交接。
+         */
+        Edge: {
+            /** Id */
+            id: string;
+            /** Source */
+            source: string;
+            /** Target */
+            target: string;
+            contract?: components["schemas"]["HandoffContract"];
+        };
+        /**
+         * EmptyCheckDetails
+         * @description 表示没有额外详情的检查结果。
+         */
         EmptyCheckDetails: Record<string, never>;
-        /** EnabledChange */
+        /**
+         * EnabledChange
+         * @description 启用状态切换请求。
+         */
         EnabledChange: {
             /** Enabled */
             enabled: boolean;
@@ -337,7 +709,26 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
-        /** ImportOutcome */
+        /**
+         * HandoffContract
+         * @description 定义一条边上的产物格式与可选结构校验。
+         */
+        HandoffContract: {
+            /**
+             * Format
+             * @default text
+             * @enum {string}
+             */
+            format: "text" | "json";
+            /** Json Schema */
+            json_schema?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /**
+         * ImportOutcome
+         * @description 描述单条导入的保存、跳过或失败结果。
+         */
         ImportOutcome: {
             /** Name */
             name: string;
@@ -353,12 +744,18 @@ export interface components {
             /** Warning */
             warning?: string | null;
         };
-        /** ImportPreview */
+        /**
+         * ImportPreview
+         * @description 包装导入预览条目列表。
+         */
         ImportPreview: {
             /** Items */
             items: components["schemas"]["ImportPreviewItem"][];
         };
-        /** ImportPreviewItem */
+        /**
+         * ImportPreviewItem
+         * @description 描述单个导入条的预览结果。
+         */
         ImportPreviewItem: {
             /** Name */
             name: string;
@@ -371,12 +768,18 @@ export interface components {
             /** Files */
             files: string[];
         };
-        /** ImportResults */
+        /**
+         * ImportResults
+         * @description 包装批量导入结果。
+         */
         ImportResults: {
             /** Results */
             results: components["schemas"]["ImportOutcome"][];
         };
-        /** McpCheckDetails */
+        /**
+         * McpCheckDetails
+         * @description 记录 MCP 协议、能力数量等发现结果。
+         */
         McpCheckDetails: {
             /**
              * Transport
@@ -392,7 +795,46 @@ export interface components {
             /** Prompts */
             prompts?: number | null;
         };
-        /** ModelCheckDetails */
+        /**
+         * Message
+         * @description 节点执行中的一条消息。
+         */
+        Message: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /** Attempt Id */
+            attempt_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant" | "tool";
+            /** Content */
+            content: string;
+            /** Tool Name */
+            tool_name?: string | null;
+            /** Tool Call Id */
+            tool_call_id?: string | null;
+            /** Tool Calls */
+            tool_calls?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * ModelCheckDetails
+         * @description 记录模型测试的生成元数据。
+         */
         ModelCheckDetails: {
             /** Response Preview */
             response_preview?: string | null;
@@ -413,7 +855,10 @@ export interface components {
             /** Reasoning Effort */
             reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
         };
-        /** ModelConfig */
+        /**
+         * ModelConfig
+         * @description 描述一个模型连接的协议、地址和目录。
+         */
         ModelConfig: {
             /**
              * Protocol
@@ -445,7 +890,10 @@ export interface components {
              */
             default_model_id: string;
         };
-        /** ModelDiscoverRequest */
+        /**
+         * ModelDiscoverRequest
+         * @description 模型发现请求，可引用已保存凭据。
+         */
         ModelDiscoverRequest: {
             config: components["schemas"]["ModelConfig"];
             /** Resource Id */
@@ -458,12 +906,18 @@ export interface components {
              */
             clear_api_key: boolean;
         };
-        /** ModelDiscovery */
+        /**
+         * ModelDiscovery
+         * @description 模型发现结果。
+         */
         ModelDiscovery: {
             /** Models */
             models: components["schemas"]["ModelEntry"][];
         };
-        /** ModelEntry */
+        /**
+         * ModelEntry
+         * @description 描述单个模型的目录能力。
+         */
         ModelEntry: {
             /** Id */
             id: string;
@@ -483,7 +937,10 @@ export interface components {
                 [key: string]: string | null;
             };
         };
-        /** ModelProbeRequest */
+        /**
+         * ModelProbeRequest
+         * @description 草稿测试请求，指定模型和推理档位。
+         */
         ModelProbeRequest: {
             config: components["schemas"]["ModelConfig"];
             /** Resource Id */
@@ -500,12 +957,110 @@ export interface components {
             /** Reasoning Effort */
             reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
         };
-        /** PlatformCatalog */
+        /**
+         * NodePosition
+         * @description 保存画布上的节点坐标。
+         */
+        NodePosition: {
+            /**
+             * X
+             * @default 0
+             */
+            x: number;
+            /**
+             * Y
+             * @default 0
+             */
+            y: number;
+        };
+        /**
+         * NodeRun
+         * @description 某个节点在一次 Run 中的执行记录。
+         */
+        NodeRun: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Node Id */
+            node_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Order Index
+             * @default 0
+             */
+            order_index: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "ready" | "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            /**
+             * Attempt Count
+             * @default 0
+             */
+            attempt_count: number;
+            /** Current Attempt Id */
+            current_attempt_id?: string | null;
+            /** Input Artifact Id */
+            input_artifact_id?: string | null;
+            /** Output Artifact Id */
+            output_artifact_id?: string | null;
+            /** Error */
+            error?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * PendingQuestion
+         * @description 等待用户回答的 ask_user 问题。
+         */
+        PendingQuestion: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /** Attempt Id */
+            attempt_id: string;
+            /** Question */
+            question: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "answered" | "canceled";
+            /** Answer */
+            answer?: string | null;
+            /**
+             * Asked At
+             * Format: date-time
+             */
+            asked_at?: string;
+            /** Answered At */
+            answered_at?: string | null;
+        };
+        /**
+         * PlatformCatalog
+         * @description 返回两个固定平台的设置列表。
+         */
         PlatformCatalog: {
             /** Platforms */
             platforms: components["schemas"]["PlatformSettings"][];
         };
-        /** PlatformDetection */
+        /**
+         * PlatformDetection
+         * @description 记录平台安装、认证与模型摘要。
+         */
         PlatformDetection: {
             /**
              * Platform
@@ -559,7 +1114,10 @@ export interface components {
             /** Message */
             message: string;
         };
-        /** PlatformSettings */
+        /**
+         * PlatformSettings
+         * @description 保存单个固定平台的本地设置。
+         */
         PlatformSettings: {
             /**
              * Platform
@@ -598,7 +1156,10 @@ export interface components {
             profile: string;
             last_test?: components["schemas"]["PlatformTestResult"] | null;
         };
-        /** PlatformSettingsUpdate */
+        /**
+         * PlatformSettingsUpdate
+         * @description 接收平台设置的保存草稿。
+         */
         PlatformSettingsUpdate: {
             /**
              * Platform
@@ -628,7 +1189,10 @@ export interface components {
              */
             cwd: string;
         };
-        /** PlatformTestResult */
+        /**
+         * PlatformTestResult
+         * @description 记录平台试运行结果。
+         */
         PlatformTestResult: {
             /**
              * Status
@@ -677,7 +1241,10 @@ export interface components {
              */
             persisted: boolean;
         };
-        /** Resource */
+        /**
+         * Resource
+         * @description 保存到本机的配置资源。
+         */
         Resource: {
             /**
              * Schema Version
@@ -732,10 +1299,96 @@ export interface components {
             model_checks?: {
                 [key: string]: components["schemas"]["CheckResult"];
             };
-            /** Secret Fields */
+            /**
+             * Secret Fields
+             * @description 返回已保存的私密字段名。
+             */
             readonly secret_fields: string[];
         };
-        /** SavedModelProbeRequest */
+        /**
+         * Run
+         * @description 一次 Workflow 执行的完整记录。
+         */
+        Run: {
+            /** Id */
+            id: string;
+            /** Workflow Id */
+            workflow_id: string;
+            /** Workflow Revision */
+            workflow_revision: number;
+            /** Title */
+            title: string;
+            /** Input */
+            input: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Error */
+            error?: string | null;
+        };
+        /**
+         * RunCreate
+         * @description 启动一次 Run 的请求。
+         */
+        RunCreate: {
+            /** Title */
+            title?: string | null;
+            /** Input */
+            input: string;
+        };
+        /**
+         * RunDetail
+         * @description 运行详情接口的完整响应。
+         */
+        RunDetail: {
+            run: components["schemas"]["Run"];
+            /** Nodes */
+            nodes: components["schemas"]["NodeRun"][];
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+            /** Artifacts */
+            artifacts: components["schemas"]["Artifact"][];
+            pending_question?: components["schemas"]["PendingQuestion"] | null;
+        };
+        /**
+         * RunSummary
+         * @description 工作区任务列表使用的运行摘要。
+         */
+        RunSummary: {
+            /** Id */
+            id: string;
+            /** Workflow Id */
+            workflow_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * SavedModelProbeRequest
+         * @description 已保存版本的测试请求。
+         */
         SavedModelProbeRequest: {
             /** Revision */
             revision: number;
@@ -756,6 +1409,65 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /**
+         * Workflow
+         * @description 保存到本机的完整 Workflow 定义。
+         */
+        Workflow: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+            /** Nodes */
+            nodes: components["schemas"]["AgentNode"][];
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
+        };
+        /**
+         * WorkflowDraft
+         * @description 创建或更新 Workflow 时提交的草稿。
+         */
+        WorkflowDraft: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Revision */
+            revision?: number | null;
+            /** Nodes */
+            nodes: components["schemas"]["AgentNode"][];
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
         };
     };
     responses: never;
@@ -1310,6 +2022,438 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImportPreview"] | components["schemas"]["ImportResults"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workflows_api_workflows_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"][];
+                };
+            };
+        };
+    };
+    create_workflow_api_workflows_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workflow_api_workflows__workflow_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workflow_api_workflows__workflow_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkflowDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workflow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workflow_api_workflows__workflow_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workflow_runs_api_workflows__workflow_id__runs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_workflows__workflow_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workflow_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_runs_api_runs_get: {
+        parameters: {
+            query?: {
+                workflow_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_detail_api_runs__run_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_api_runs__run_id__nodes__node_run_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                node_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_api_runs__run_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_api_runs__run_id__nodes__node_run_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                node_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    artifact_content_api_runs__run_id__artifacts__artifact_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                artifact_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_events_api_runs__run_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

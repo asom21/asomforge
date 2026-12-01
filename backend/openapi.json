@@ -8,6 +8,7 @@
     "/api/health": {
       "get": {
         "summary": "Health",
+        "description": "返回服务健康状态与版本。",
         "operationId": "health_api_health_get",
         "responses": {
           "200": {
@@ -24,6 +25,7 @@
     "/api/catalog": {
       "get": {
         "summary": "Catalog",
+        "description": "汇总数据目录、资源计数和固定平台列表。",
         "operationId": "catalog_api_catalog_get",
         "responses": {
           "200": {
@@ -45,6 +47,7 @@
           "configurations"
         ],
         "summary": "List Resources",
+        "description": "按类型列出已保存的配置资源。",
         "operationId": "list_resources_api_configurations__kind__get",
         "parameters": [
           {
@@ -89,6 +92,7 @@
           "configurations"
         ],
         "summary": "Create Resource",
+        "description": "校验并保存新配置，返回保存后的资源。",
         "operationId": "create_resource_api_configurations__kind__post",
         "parameters": [
           {
@@ -141,6 +145,7 @@
           "configurations"
         ],
         "summary": "Get Resource",
+        "description": "按 ID 读取单个配置资源。",
         "operationId": "get_resource_api_configurations__kind___resource_id__get",
         "parameters": [
           {
@@ -190,6 +195,7 @@
           "configurations"
         ],
         "summary": "Update Resource",
+        "description": "校验 revision 后更新已有配置。",
         "operationId": "update_resource_api_configurations__kind___resource_id__put",
         "parameters": [
           {
@@ -249,6 +255,7 @@
           "configurations"
         ],
         "summary": "Set Enabled",
+        "description": "切换资源启用状态并清除旧检查结果。",
         "operationId": "set_enabled_api_configurations__kind___resource_id__patch",
         "parameters": [
           {
@@ -308,6 +315,7 @@
           "configurations"
         ],
         "summary": "Delete Resource",
+        "description": "删除配置及其关联的私密值。",
         "operationId": "delete_resource_api_configurations__kind___resource_id__delete",
         "parameters": [
           {
@@ -352,6 +360,7 @@
           "configurations"
         ],
         "summary": "Skill Files",
+        "description": "列出 Skill 包内的配套文件与大小。",
         "operationId": "skill_files_api_configurations_skills__resource_id__files_get",
         "parameters": [
           {
@@ -389,6 +398,7 @@
     "/api/configurations/{kind}/{resource_id}/check": {
       "post": {
         "summary": "Check",
+        "description": "校验类型并启动单次检查事件流。",
         "operationId": "check_api_configurations__kind___resource_id__check_post",
         "parameters": [
           {
@@ -447,6 +457,7 @@
           "model-connections"
         ],
         "summary": "Discover",
+        "description": "发现端点模型；客户端断开时取消请求。",
         "operationId": "discover_api_model_connections_discover_post",
         "requestBody": {
           "content": {
@@ -488,6 +499,7 @@
           "model-connections"
         ],
         "summary": "Draft Test",
+        "description": "对未保存的模型连接草稿执行文本测试。",
         "operationId": "draft_test_api_model_connections_test_post",
         "requestBody": {
           "content": {
@@ -536,6 +548,7 @@
           "model-connections"
         ],
         "summary": "Saved Test",
+        "description": "对指定保存版本的模型执行文本测试。",
         "operationId": "saved_test_api_configurations_models__resource_id__test_post",
         "parameters": [
           {
@@ -595,6 +608,7 @@
           "platforms"
         ],
         "summary": "List Platforms",
+        "description": "返回两个固定平台及其最近试运行结果。",
         "operationId": "list_platforms_api_platforms_get",
         "responses": {
           "200": {
@@ -616,6 +630,7 @@
           "platforms"
         ],
         "summary": "Detect",
+        "description": "使用已保存或手动草稿设置探测平台。",
         "operationId": "detect_api_platforms__platform__detect_post",
         "parameters": [
           {
@@ -675,6 +690,7 @@
           "platforms"
         ],
         "summary": "Save Platform",
+        "description": "校验 revision 后保存平台设置。",
         "operationId": "save_platform_api_platforms__platform__put",
         "parameters": [
           {
@@ -727,6 +743,7 @@
           "platforms"
         ],
         "summary": "Test Platform",
+        "description": "启动平台隔离试运行的 SSE 事件流。",
         "operationId": "test_platform_api_platforms__platform__test_post",
         "parameters": [
           {
@@ -773,6 +790,7 @@
     "/api/imports/{kind}/{action}": {
       "post": {
         "summary": "Import Resources",
+        "description": "解析导入来源并按动作预览或提交。",
         "operationId": "import_resources_api_imports__kind___action__post",
         "parameters": [
           {
@@ -825,10 +843,774 @@
           }
         }
       }
+    },
+    "/api/workflows": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Workflows",
+        "description": "列出全部 Workflow。",
+        "operationId": "list_workflows_api_workflows_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Workflow"
+                  },
+                  "type": "array",
+                  "title": "Response List Workflows Api Workflows Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Create Workflow",
+        "description": "创建并保存新的 Workflow。",
+        "operationId": "create_workflow_api_workflows_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowDraft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflows/{workflow_id}": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Get Workflow",
+        "description": "读取单个 Workflow。",
+        "operationId": "get_workflow_api_workflows__workflow_id__get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Update Workflow",
+        "description": "校验 revision 后保存 Workflow。",
+        "operationId": "update_workflow_api_workflows__workflow_id__put",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "Delete Workflow",
+        "description": "删除没有活动 Run 的 Workflow。",
+        "operationId": "delete_workflow_api_workflows__workflow_id__delete",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workflows/{workflow_id}/runs": {
+      "get": {
+        "tags": [
+          "workflows"
+        ],
+        "summary": "List Workflow Runs",
+        "description": "列出某个 Workflow 的运行摘要。",
+        "operationId": "list_workflow_runs_api_workflows__workflow_id__runs_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "title": "Response List Workflow Runs Api Workflows  Workflow Id  Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Start Run",
+        "description": "启动一次 Workflow 运行。",
+        "operationId": "start_run_api_workflows__workflow_id__runs_post",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "List Runs",
+        "description": "列出运行摘要。",
+        "operationId": "list_runs_api_runs_get",
+        "parameters": [
+          {
+            "name": "workflow_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workflow Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RunSummary"
+                  },
+                  "title": "Response List Runs Api Runs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Run Detail",
+        "description": "读取运行详情。",
+        "operationId": "run_detail_api_runs__run_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/nodes/{node_run_id}/answer": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Answer",
+        "description": "回答节点的 ask_user 问题。",
+        "operationId": "answer_api_runs__run_id__nodes__node_run_id__answer_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "node_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Run Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnswerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/cancel": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Cancel",
+        "description": "取消运行。",
+        "operationId": "cancel_api_runs__run_id__cancel_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/nodes/{node_run_id}/retry": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Retry",
+        "description": "手动重试失败节点。",
+        "operationId": "retry_api_runs__run_id__nodes__node_run_id__retry_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "node_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/artifacts/{artifact_id}": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Artifact Content",
+        "description": "读取产物正文。",
+        "operationId": "artifact_content_api_runs__run_id__artifacts__artifact_id__get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "artifact_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Artifact Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/events": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Run Events",
+        "description": "以 SSE 推送运行事件，支持 Last-Event-ID。",
+        "operationId": "run_events_api_runs__run_id__events_get",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AgentNode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Prompt"
+          },
+          "model_id": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Model Id"
+          },
+          "skill_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Skill Ids"
+          },
+          "mcp_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Mcp Ids"
+          },
+          "allow_questions": {
+            "type": "boolean",
+            "title": "Allow Questions",
+            "default": false
+          },
+          "position": {
+            "$ref": "#/components/schemas/NodePosition"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "prompt",
+          "model_id"
+        ],
+        "title": "AgentNode",
+        "description": "画布中的一个 Agent 节点。"
+      },
+      "AnswerRequest": {
+        "properties": {
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Answer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answer"
+        ],
+        "title": "AnswerRequest",
+        "description": "回答待回答问题的请求。"
+      },
+      "Artifact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "node_run_id": {
+            "type": "string",
+            "title": "Node Run Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "title": "Format"
+          },
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "contract": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contract"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "node_run_id",
+          "attempt_id",
+          "format",
+          "path",
+          "size",
+          "sha256"
+        ],
+        "title": "Artifact",
+        "description": "节点正式提交的产物索引。"
+      },
       "Catalog": {
         "properties": {
           "data_directory": {
@@ -864,7 +1646,8 @@
           "counts",
           "platforms"
         ],
-        "title": "Catalog"
+        "title": "Catalog",
+        "description": "描述配置目录、资源计数和固定平台。"
       },
       "CheckResult": {
         "properties": {
@@ -929,7 +1712,8 @@
           "cwd",
           "checked_at"
         ],
-        "title": "CheckResult"
+        "title": "CheckResult",
+        "description": "关联资源版本的完整检查结果。"
       },
       "CheckRunningEvent": {
         "properties": {
@@ -947,7 +1731,8 @@
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "CheckRunningEvent"
+        "title": "CheckRunningEvent",
+        "description": "检查进行中的 SSE 事件。"
       },
       "Draft": {
         "properties": {
@@ -1002,13 +1787,43 @@
         "required": [
           "config"
         ],
-        "title": "Draft"
+        "title": "Draft",
+        "description": "保存配置时提交的草稿。"
+      },
+      "Edge": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "source": {
+            "type": "string",
+            "title": "Source"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/HandoffContract"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "source",
+          "target"
+        ],
+        "title": "Edge",
+        "description": "节点之间的依赖和产物交接。"
       },
       "EmptyCheckDetails": {
         "properties": {},
         "additionalProperties": false,
         "type": "object",
-        "title": "EmptyCheckDetails"
+        "title": "EmptyCheckDetails",
+        "description": "表示没有额外详情的检查结果。"
       },
       "EnabledChange": {
         "properties": {
@@ -1028,7 +1843,8 @@
           "enabled",
           "revision"
         ],
-        "title": "EnabledChange"
+        "title": "EnabledChange",
+        "description": "启用状态切换请求。"
       },
       "HTTPValidationError": {
         "properties": {
@@ -1042,6 +1858,35 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HandoffContract": {
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "json"
+            ],
+            "title": "Format",
+            "default": "text"
+          },
+          "json_schema": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Json Schema"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "HandoffContract",
+        "description": "定义一条边上的产物格式与可选结构校验。"
       },
       "ImportOutcome": {
         "properties": {
@@ -1097,7 +1942,8 @@
           "name",
           "status"
         ],
-        "title": "ImportOutcome"
+        "title": "ImportOutcome",
+        "description": "描述单条导入的保存、跳过或失败结果。"
       },
       "ImportPreview": {
         "properties": {
@@ -1113,7 +1959,8 @@
         "required": [
           "items"
         ],
-        "title": "ImportPreview"
+        "title": "ImportPreview",
+        "description": "包装导入预览条目列表。"
       },
       "ImportPreviewItem": {
         "properties": {
@@ -1164,7 +2011,8 @@
           "warnings",
           "files"
         ],
-        "title": "ImportPreviewItem"
+        "title": "ImportPreviewItem",
+        "description": "描述单个导入条的预览结果。"
       },
       "ImportResults": {
         "properties": {
@@ -1180,7 +2028,8 @@
         "required": [
           "results"
         ],
-        "title": "ImportResults"
+        "title": "ImportResults",
+        "description": "包装批量导入结果。"
       },
       "McpCheckDetails": {
         "properties": {
@@ -1240,7 +2089,101 @@
           "transport",
           "protocol"
         ],
-        "title": "McpCheckDetails"
+        "title": "McpCheckDetails",
+        "description": "记录 MCP 协议、能力数量等发现结果。"
+      },
+      "Message": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "node_run_id": {
+            "type": "string",
+            "title": "Node Run Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "system",
+              "user",
+              "assistant",
+              "tool"
+            ],
+            "title": "Role"
+          },
+          "content": {
+            "type": "string",
+            "title": "Content"
+          },
+          "tool_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Name"
+          },
+          "tool_call_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Call Id"
+          },
+          "tool_calls": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tool Calls"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "node_run_id",
+          "attempt_id",
+          "seq",
+          "role",
+          "content"
+        ],
+        "title": "Message",
+        "description": "节点执行中的一条消息。"
       },
       "ModelCheckDetails": {
         "properties": {
@@ -1313,7 +2256,8 @@
           "latency_ms",
           "persisted"
         ],
-        "title": "ModelCheckDetails"
+        "title": "ModelCheckDetails",
+        "description": "记录模型测试的生成元数据。"
       },
       "ModelConfig": {
         "properties": {
@@ -1366,7 +2310,8 @@
         "required": [
           "base_url"
         ],
-        "title": "ModelConfig"
+        "title": "ModelConfig",
+        "description": "描述一个模型连接的协议、地址和目录。"
       },
       "ModelDiscoverRequest": {
         "properties": {
@@ -1407,7 +2352,8 @@
         "required": [
           "config"
         ],
-        "title": "ModelDiscoverRequest"
+        "title": "ModelDiscoverRequest",
+        "description": "模型发现请求，可引用已保存凭据。"
       },
       "ModelDiscovery": {
         "properties": {
@@ -1424,7 +2370,8 @@
         "required": [
           "models"
         ],
-        "title": "ModelDiscovery"
+        "title": "ModelDiscovery",
+        "description": "模型发现结果。"
       },
       "ModelEntry": {
         "properties": {
@@ -1517,7 +2464,8 @@
         "required": [
           "id"
         ],
-        "title": "ModelEntry"
+        "title": "ModelEntry",
+        "description": "描述单个模型的目录能力。"
       },
       "ModelProbeRequest": {
         "properties": {
@@ -1588,7 +2536,226 @@
         "required": [
           "config"
         ],
-        "title": "ModelProbeRequest"
+        "title": "ModelProbeRequest",
+        "description": "草稿测试请求，指定模型和推理档位。"
+      },
+      "NodePosition": {
+        "properties": {
+          "x": {
+            "type": "number",
+            "title": "X",
+            "default": 0
+          },
+          "y": {
+            "type": "number",
+            "title": "Y",
+            "default": 0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NodePosition",
+        "description": "保存画布上的节点坐标。"
+      },
+      "NodeRun": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "node_id": {
+            "type": "string",
+            "title": "Node Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "order_index": {
+            "type": "integer",
+            "title": "Order Index",
+            "default": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "ready",
+              "running",
+              "waiting_input",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "attempt_count": {
+            "type": "integer",
+            "title": "Attempt Count",
+            "default": 0
+          },
+          "current_attempt_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Attempt Id"
+          },
+          "input_artifact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Input Artifact Id"
+          },
+          "output_artifact_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Artifact Id"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "node_id",
+          "name",
+          "status"
+        ],
+        "title": "NodeRun",
+        "description": "某个节点在一次 Run 中的执行记录。"
+      },
+      "PendingQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "node_run_id": {
+            "type": "string",
+            "title": "Node Run Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "answered",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "asked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asked At"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "node_run_id",
+          "attempt_id",
+          "question",
+          "status"
+        ],
+        "title": "PendingQuestion",
+        "description": "等待用户回答的 ask_user 问题。"
       },
       "PlatformCatalog": {
         "properties": {
@@ -1605,7 +2772,8 @@
         "required": [
           "platforms"
         ],
-        "title": "PlatformCatalog"
+        "title": "PlatformCatalog",
+        "description": "返回两个固定平台的设置列表。"
       },
       "PlatformDetection": {
         "properties": {
@@ -1684,7 +2852,8 @@
           "available",
           "message"
         ],
-        "title": "PlatformDetection"
+        "title": "PlatformDetection",
+        "description": "记录平台安装、认证与模型摘要。"
       },
       "PlatformSettings": {
         "properties": {
@@ -1743,7 +2912,8 @@
         "required": [
           "platform"
         ],
-        "title": "PlatformSettings"
+        "title": "PlatformSettings",
+        "description": "保存单个固定平台的本地设置。"
       },
       "PlatformSettingsUpdate": {
         "properties": {
@@ -1787,7 +2957,8 @@
           "platform",
           "revision"
         ],
-        "title": "PlatformSettingsUpdate"
+        "title": "PlatformSettingsUpdate",
+        "description": "接收平台设置的保存草稿。"
       },
       "PlatformTestResult": {
         "properties": {
@@ -1856,7 +3027,8 @@
           "message",
           "revision"
         ],
-        "title": "PlatformTestResult"
+        "title": "PlatformTestResult",
+        "description": "记录平台试运行结果。"
       },
       "Resource": {
         "properties": {
@@ -1944,6 +3116,7 @@
             },
             "type": "array",
             "title": "Secret Fields",
+            "description": "返回已保存的私密字段名。",
             "readOnly": true
           }
         },
@@ -1956,7 +3129,226 @@
           "config",
           "secret_fields"
         ],
-        "title": "Resource"
+        "title": "Resource",
+        "description": "保存到本机的配置资源。"
+      },
+      "Run": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "workflow_revision": {
+            "type": "integer",
+            "title": "Workflow Revision"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "input": {
+            "type": "string",
+            "title": "Input"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "waiting_input",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "workflow_revision",
+          "title",
+          "input",
+          "status"
+        ],
+        "title": "Run",
+        "description": "一次 Workflow 执行的完整记录。"
+      },
+      "RunCreate": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Input"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "input"
+        ],
+        "title": "RunCreate",
+        "description": "启动一次 Run 的请求。"
+      },
+      "RunDetail": {
+        "properties": {
+          "run": {
+            "$ref": "#/components/schemas/Run"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/NodeRun"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/Message"
+            },
+            "type": "array",
+            "title": "Messages"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/Artifact"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "pending_question": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PendingQuestion"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "run",
+          "nodes",
+          "messages",
+          "artifacts"
+        ],
+        "title": "RunDetail",
+        "description": "运行详情接口的完整响应。"
+      },
+      "RunSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "workflow_id": {
+            "type": "string",
+            "title": "Workflow Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "waiting_input",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "workflow_id",
+          "title",
+          "status",
+          "created_at"
+        ],
+        "title": "RunSummary",
+        "description": "工作区任务列表使用的运行摘要。"
       },
       "SavedModelProbeRequest": {
         "properties": {
@@ -1995,7 +3387,8 @@
           "revision",
           "model_id"
         ],
-        "title": "SavedModelProbeRequest"
+        "title": "SavedModelProbeRequest",
+        "description": "已保存版本的测试请求。"
       },
       "ValidationError": {
         "properties": {
@@ -2036,6 +3429,118 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Workflow": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "default": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "nodes"
+        ],
+        "title": "Workflow",
+        "description": "保存到本机的完整 Workflow 定义。"
+      },
+      "WorkflowDraft": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "nodes"
+        ],
+        "title": "WorkflowDraft",
+        "description": "创建或更新 Workflow 时提交的草稿。"
       }
     }
   }

@@ -1,0 +1,327 @@
+// 展示流程画布，编辑节点与交接契约，并启动运行。
+import { useEffect, useState } from 'react';
+import { MarkerType, type Connection, type Edge as FlowEdge, type Node } from '@xyflow/react';
+import { ArrowLeft, Plus, Save, Trash2, Play, Settings2, Sparkles } from 'lucide-react';
+import { api, errorMessage, type Resource } from '../../api/client';
+import {
+  runsApi,
+  workflowsApi,
+  type AgentNode,
+  type HandoffContract,
+  type Run,
+  type Workflow,
+} from '../../api/workflows';
+import { EdgeEditor } from './EdgeEditor';
+import { FlowCanvas } from './FlowCanvas';
+import { FlowSettingsDialog } from './FlowSettingsDialog';
+import { NodeEditor } from './NodeEditor';
+import { RunComposer } from './RunComposer';
+import {
+  defaultContract,
+  fromFlow,
+  newAgentNode,
+  toFlowEdges,
+  toFlowNodes,
+  type AgentNodeData,
+  type FlowEdgeData,
+} from './model';
+
+type Resources = {
+  models: Resource[];
+  skills: Resource[];
+  mcps: Resource[];
+  prompts: Resource[];
+};
+
+export function FlowPage({
+  workflow,
+  onBack,
+  onSaved,
+  onRunStarted,
+  onDeleted,
+}: {
+  workflow: Workflow;
+  onBack: () => void;
+  onSaved: (workflow: Workflow) => void;
+  onRunStarted: (run: Run) => void;
+  onDeleted: () => void;
+}) {
+  const [nodes, setNodes] = useState<Node<AgentNodeData>[]>(() => toFlowNodes(workflow));
+  const [edges, setEdges] = useState<FlowEdge<FlowEdgeData>[]>(() => toFlowEdges(workflow));
+  const [name, setName] = useState(workflow.name);
+  const [description, setDescription] = useState(workflow.description);
+  const [revision, setRevision] = useState(workflow.revision);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [resources, setResources] = useState<Resources>({
+    models: [],
+    skills: [],
+    mcps: [],
+    prompts: [],
+  });
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [runOpen, setRunOpen] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all([
+      api.list('models', controller.signal),
+      api.list('skills', controller.signal),
+      api.list('mcp', controller.signal),
+      api.list('prompts', controller.signal),
+    ])
+      .then(([models, skills, mcps, prompts]) =>
+        setResources({
+          models: models.filter((item) => item.enabled),
+          skills: skills.filter((item) => item.enabled),
+          mcps: mcps.filter((item) => item.enabled),
+          prompts,
+        }),
+      )
+      .catch((reason) => {
+        if (!controller.signal.aborted) setError(errorMessage(reason));
+      });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    setNodes(toFlowNodes(workflow));
+    setEdges(toFlowEdges(workflow));
+    setName(workflow.name);
+    setDescription(workflow.description);
+    setRevision(workflow.revision);
+    setEditingNodeId((current) =>
+      current && workflow.nodes.some((node) => node.id === current) ? current : null,
+    );
+    setEditingEdgeId(null);
+  }, [workflow.id, workflow.revision]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(''), 2800);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const selectedNode = nodes.find((node) => node.id === editingNodeId)?.data.node;
+  const selectedEdge = edges.find((edge) => edge.id === editingEdgeId);
+
+  function applyNode(next: AgentNode) {
+    setNodes((current) =>
+      current.map((node) => (node.id === next.id ? { ...node, data: { node: next } } : node)),
+    );
+    setEditingNodeId(null);
+  }
+
+  function deleteNode() {
+    if (!editingNodeId || !window.confirm('删除该节点及相连连线？')) return;
+    setNodes((current) => current.filter((node) => node.id !== editingNodeId));
+    setEdges((current) =>
+      current.filter((edge) => edge.source !== editingNodeId && edge.target !== editingNodeId),
+    );
+    setEditingNodeId(null);
+  }
+
+  function addNode() {
+    const model = resources.models[0];
+    if (!model) {
+      setError('请先在配置中心添加并启用一个大模型连接');
+      return;
+    }
+    const node = newAgentNode(model.id, nodes.length);
+    setNodes((current) => [
+      ...current,
+      {
+        id: node.id,
+        type: 'agent',
+        position: node.position ?? { x: 100, y: 100 },
+        data: { node },
+      },
+    ]);
+    setEditingNodeId(node.id);
+    setEditingEdgeId(null);
+  }
+
+  function connect(connection: Connection) {
+    if (!connection.source || !connection.target) return;
+    const contract: HandoffContract = defaultContract();
+    const edge: FlowEdge<FlowEdgeData> = {
+      id: crypto.randomUUID(),
+      source: connection.source,
+      target: connection.target,
+      type: 'smoothstep',
+      label: 'text',
+      data: { contract },
+      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--accent)' },
+      style: { stroke: 'var(--accent)' },
+    };
+    setEdges((current) => [...current, edge]);
+    setEditingEdgeId(edge.id);
+    setEditingNodeId(null);
+  }
+
+  function applyEdge(next: FlowEdge<FlowEdgeData>) {
+    setEdges((current) => current.map((edge) => (edge.id === next.id ? next : edge)));
+    setEditingEdgeId(null);
+  }
+
+  function deleteEdge() {
+    if (!editingEdgeId || !window.confirm('删除这条交接连线？')) return;
+    setEdges((current) => current.filter((edge) => edge.id !== editingEdgeId));
+    setEditingEdgeId(null);
+  }
+
+  async function save(): Promise<Workflow | null> {
+    if (!name.trim()) {
+      setError('请填写流程名称');
+      return null;
+    }
+    if (!nodes.length) {
+      setError('流程至少需要一个 Agent 节点');
+      return null;
+    }
+    setSaving(true);
+    setError('');
+    try {
+      const { nodes: nextNodes, edges: nextEdges } = fromFlow(nodes, edges);
+      const saved = await workflowsApi.update(workflow.id, {
+        name: name.trim(),
+        description,
+        revision,
+        nodes: nextNodes,
+        edges: nextEdges,
+      });
+      setRevision(saved.revision);
+      setNotice('流程已保存');
+      onSaved(saved);
+      return saved;
+    } catch (reason) {
+      setError(errorMessage(reason));
+      return null;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function startRun(input: string, title: string) {
+    const saved = await save();
+    if (!saved) throw new Error('流程保存失败，未启动运行');
+    const run = await runsApi.start(saved.id, input, title || undefined);
+    setRunOpen(false);
+    onRunStarted(run);
+  }
+
+  async function remove() {
+    if (!window.confirm(`删除流程“${name}”？历史运行仍会保留。`)) return;
+    try {
+      await workflowsApi.remove(workflow.id);
+      onDeleted();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
+
+  return (
+    <div className="flow-page">
+      <header className="flow-header">
+        <button className="icon-button" aria-label="返回流程列表" onClick={onBack}>
+          <ArrowLeft size={18} />
+        </button>
+        <div className="flow-heading">
+          <h1 className="flow-title">{name || '未命名流程'}</h1>
+          <span className="flow-subtitle">
+            <Sparkles size={13} /> 线性链路 · r{revision} · {nodes.length} 个节点
+          </span>
+        </div>
+        <div className="flow-actions">
+          <button type="button" onClick={() => setSettingsOpen(true)}>
+            <Settings2 size={15} />
+            流程设置
+          </button>
+          <button type="button" onClick={() => void save()} disabled={saving}>
+            <Save size={15} />
+            {saving ? '保存中…' : '保存'}
+          </button>
+          <button type="button" className="primary" onClick={() => setRunOpen(true)}>
+            <Play size={15} /> 运行
+          </button>
+          <button
+            type="button"
+            className="icon-button danger-icon"
+            aria-label="删除流程"
+            onClick={() => void remove()}
+          >
+            <Trash2 size={16} />
+          </button>
+        </div>
+      </header>
+      {(error || notice) && (
+        <div className={`flow-banner ${error ? 'error' : 'success'}`} role="status">
+          {error || notice}
+        </div>
+      )}
+      <div className="flow-body">
+        <section className="flow-stage">
+          <div className="canvas-toolbar">
+            <button type="button" onClick={addNode}>
+              <Plus size={15} /> 添加节点
+            </button>
+            <span>拖动节点排版，从右侧端点连到下一个节点</span>
+          </div>
+          <FlowCanvas
+            nodes={nodes}
+            edges={edges}
+            onNodesChange={(changes) => setNodes((current) => changes.applyTo(current))}
+            onEdgesChange={(changes) => setEdges((current) => changes.applyTo(current))}
+            onConnect={connect}
+            onSelectNode={(id) => {
+              setEditingNodeId(id);
+              setEditingEdgeId(null);
+            }}
+            onSelectEdge={(id) => {
+              setEditingEdgeId(id);
+              setEditingNodeId(null);
+            }}
+          />
+        </section>
+      </div>
+      {selectedNode && (
+        <NodeEditor
+          node={selectedNode}
+          models={resources.models}
+          skills={resources.skills}
+          mcps={resources.mcps}
+          prompts={resources.prompts}
+          onApply={applyNode}
+          onClose={() => setEditingNodeId(null)}
+          onDelete={deleteNode}
+        />
+      )}
+      {selectedEdge && (
+        <EdgeEditor
+          edge={selectedEdge}
+          onApply={applyEdge}
+          onClose={() => setEditingEdgeId(null)}
+          onDelete={deleteEdge}
+        />
+      )}
+      {settingsOpen && (
+        <FlowSettingsDialog
+          name={name}
+          description={description}
+          onApply={(nextName, nextDescription) => {
+            setName(nextName);
+            setDescription(nextDescription);
+            setSettingsOpen(false);
+          }}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+      {runOpen && (
+        <RunComposer workflowName={name} onClose={() => setRunOpen(false)} onStart={startRun} />
+      )}
+    </div>
+  );
+}

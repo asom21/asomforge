@@ -16,6 +16,8 @@ from asomforge.api.contracts import Catalog
 from asomforge.api.imports import import_router
 from asomforge.api.model_connections import model_connection_router
 from asomforge.api.platforms import platform_router
+from asomforge.api.runs import run_router
+from asomforge.api.workflows import workflow_router
 from asomforge.configuration.checks.service import CheckService
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.imports.service import ImportService
@@ -24,11 +26,17 @@ from asomforge.configuration.platforms.contracts import PLATFORMS
 from asomforge.configuration.platforms.service import PlatformService
 from asomforge.configuration.resources.contracts import KINDS
 from asomforge.configuration.resources.service import ConfigurationService
+from asomforge.execution.artifacts import ArtifactStore
+from asomforge.execution.engine import RunEngine
+from asomforge.execution.store import RunStore
 from asomforge.infrastructure.files import FileRepository
 from asomforge.infrastructure.platform_settings import PlatformFileRepository
+from asomforge.runtimes.agent.graph import LangGraphAgentRunner
 from asomforge.runtimes.mcp import McpCheckProbe
 from asomforge.runtimes.model_http.probe import HttpModelProbe
 from asomforge.runtimes.platform_probe import RuntimePlatformProbe
+from asomforge.workflow.repository import WorkflowRepository
+from asomforge.workflow.service import WorkflowService
 
 
 def build_services(
@@ -58,6 +66,18 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     imports = ImportService(
         service,
         size_limit=int(os.getenv("ASOMFORGE_IMPORT_LIMIT", str(16 * 1024 * 1024))),
+    )
+    workflows = WorkflowService(WorkflowRepository(repository.root), service)
+    run_store = RunStore(repository.root / "runs" / "runs.sqlite3")
+    run_engine = RunEngine(
+        run_store,
+        workflows,
+        service,
+        ArtifactStore(repository.root),
+        LangGraphAgentRunner(
+            repository.root / "runs" / "checkpoints.sqlite3",
+            timeout=float(os.getenv("ASOMFORGE_NODE_TIMEOUT", "600")),
+        ),
     )
     app = FastAPI(title="AsomForge", version="0.1.0")
     app.state.service = service
@@ -114,6 +134,8 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         )
     )
     app.include_router(import_router(imports))
+    app.include_router(workflow_router(workflows, run_store))
+    app.include_router(run_router(run_engine, run_store))
     frontend = project_root / "frontend" / "dist"
     if frontend.is_dir():
         app.mount("/", StaticFiles(directory=frontend, html=True), name="frontend")

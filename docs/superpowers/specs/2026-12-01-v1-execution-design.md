@@ -1,0 +1,287 @@
+# 第一版 Agent 执行链路设计
+
+<!-- 定义第一版执行链路的领域模型、存储、接口、状态与运行流程。 -->
+
+状态：已实现基础闭环（2026-12-01）
+范围：配置中心之后的第一个执行闭环；不接入 Codex / DeepSeek Harness。
+
+## 1. 目标与非目标
+
+第一版目标是跑通一条可重复使用的线性 Agent 链路：
+
+- 画布创建、编辑并保存 Workflow；
+- 手动启动 Run，由 AsomForge 自己执行 Agent；
+- Agent 可绑定 Skill、MCP、模型，并使用节点自己的 Prompt；
+- 上游产物按契约交给下游；
+- 支持节点级人工提问与回答；
+- 保存运行状态、消息和产物，支持手动重试失败节点。
+
+第一版不做：
+
+- Codex、DeepSeek Harness、Claude Code 等外部运行平台接入；
+- A2A、外部 Agent、Agent 之间自由聊天；
+- 条件分支、循环、并行汇合；
+- 定时触发、调度、自动重试、自动崩溃恢复；
+- 跨 Run 长期记忆；
+- 云端、多用户、MySQL 等线上数据库。
+
+## 2. 核心术语
+
+| 术语 | 含义 |
+| --- | --- |
+| Workflow（流程） | 画布定义，包含节点和边 |
+| AgentNode（Agent 节点） | 节点本身就是 Agent 使用定义：角色 Prompt、模型、Skill、MCP 绑定 |
+| Edge（边） | 依赖关系与产物交接契约；不是聊天通道 |
+| Run（运行/任务） | 一次完整执行；对应左侧一个任务对话 |
+| NodeRun（节点运行） | 某个节点在该 Run 中的执行记录和对话 |
+| Attempt（尝试） | 节点的一次实际执行；重试创建新 Attempt |
+| PendingQuestion | NodeRun 通过 `ask_user` 提出的待回答问题 |
+| Artifact（产物） | 节点最终提交的正式交付内容 |
+| RunEvent | 带序号、用于 SSE 推送和断线补发的执行事件 |
+
+## 3. Workflow 定义
+
+Workflow 保存为 `doc/workflows/<uuid>.json`，使用原子写入和 `revision` 乐观锁。
+
+```json
+{
+  "schema_version": 1,
+  "id": "uuid",
+  "name": "需求到执行",
+  "description": "",
+  "revision": 3,
+  "created_at": "2026-12-01T10:00:00Z",
+  "updated_at": "2026-12-01T10:00:00Z",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "需求明确",
+      "description": "",
+      "prompt": "你负责把需求整理为可执行任务。",
+      "model_id": "model-resource-id",
+      "skill_ids": ["skill-id"],
+      "mcp_ids": ["mcp-id"],
+      "allow_questions": true,
+      "position": { "x": 120, "y": 80 }
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "source": "n1",
+      "target": "n2",
+      "contract": { "format": "text", "json_schema": null }
+    }
+  ]
+}
+```
+
+### 3.1 节点
+
+- `prompt` 属于节点；从配置中心选择 Prompt 时只复制内容，之后不再联动。
+- `model_id` 只能选择已配置的大模型连接。
+- `skill_ids`、`mcp_ids` 按 ID 绑定，运行时读取最新内容。
+- `allow_questions` 控制是否向模型暴露 `ask_user` 工具。
+
+### 3.2 边
+
+- 只表达上游产物到下游输入的依赖和契约。
+- 第一版支持 `text` 和 `json`；`json` 可选 JSON Schema，只校验结构。
+- Agent 之间不直接自由聊天，不传递上游完整对话。
+
+### 3.3 校验
+
+保存和启动时校验：
+
+- 线性链路：一个起点、一个终点、每个节点最多一进一出、无环、无分支；
+- 单节点流程允许；
+- 节点 ID、边 ID 唯一；
+- 模型、Skill、MCP 存在且启用；
+- Prompt 非空；边契约合法；
+- 有活动 Run 的 Workflow 禁止删除。
+
+## 4. 运行存储
+
+配置与 Workflow 使用本地文件；运行记录使用 SQLite：`doc/runs/runs.sqlite3`。
+
+| 表 | 主要内容 |
+| --- | --- |
+| `runs` | workflow_id、workflow_revision、title、input、status、时间、错误 |
+| `node_runs` | run_id、node_id、状态、当前 Attempt、输入/输出产物引用 |
+| `attempts` | node_run_id、attempt_no、thread_id、状态、配置引用、时间、错误 |
+| `messages` | run/node/attempt、序号、角色、内容、工具调用与结果 |
+| `pending_questions` | 问题、状态、回答、时间 |
+| `artifacts` | run/node/attempt、格式、路径、大小、校验和、契约 |
+| `run_events` | 递增序号、事件类型、JSON 数据、时间 |
+
+- SQLite 使用 WAL、外键和短事务。
+- LangGraph checkpointer 单独放 `doc/runs/checkpoints.sqlite3`。
+- 产物正文放 `doc/runs/<run_id>/artifacts/<node_run_id>/`。
+- 私密凭据只保存引用，不进入数据库、消息或产物。
+
+### 4.1 不保存配置快照
+
+Run 启动时读取最新 Workflow 和资源，在内存中固定；Run/Attempt 只记录资源 ID + revision，不保存配置正文。
+
+因此资源之后被修改或删除时，旧 Run 可以显示使用了哪些 revision，但无法完整还原当时的 Skill/Prompt/MCP 内容。第一版接受这个限制。
+
+## 5. 状态机
+
+Run：
+
+```text
+running -> waiting_input -> running
+running -> succeeded
+running -> failed
+running -> canceled
+waiting_input -> canceled
+```
+
+NodeRun：
+
+```text
+pending -> ready -> running
+running -> waiting_input -> running
+running -> succeeded
+running -> failed
+* -> canceled
+```
+
+Attempt：
+
+```text
+running -> waiting_input -> running
+running -> succeeded
+running -> failed
+* -> canceled
+```
+
+规则：
+
+- 等待回答暂停当前 Run/NodeRun/Attempt，不占执行资源，没有超时；
+- 其他 Run 照常执行；
+- 失败 Run 停止推进，等待手动重试；
+- 只重试失败节点，新建 Attempt，旧 Attempt 保留；
+- 上游已成功产物复用，不重跑；
+- 取消会取消当前 Task、关闭 MCP 客户端，并写入 `canceled`。
+
+## 6. 执行流程
+
+1. `POST /api/workflows/{id}/runs` 校验流程与资源，创建 Run、NodeRun 和初始消息，立即返回 `run_id`。
+2. 后台 asyncio Task 启动第一个节点，创建 Attempt。
+3. 用 LangGraph `create_react_agent` 构建节点 Agent：
+   - LangChain ChatModel 映射三种模型协议；
+   - `MultiServerMCPClient` 加载绑定的 MCP 工具；
+   - system prompt = 节点 Prompt + Skill 的 `SKILL.md` + 输出契约说明；
+   - 输入 = Run 初始 input 或上游产物。
+4. 模型自行决定是否调用 MCP 工具；工具自动执行，不做逐次审批，最多 20 轮；节点实际执行超时默认 10 分钟。
+5. 工具执行错误作为工具结果返回模型；MCP 连接/协议级失败使节点失败。
+6. 上下文超过模型预算约 80% 时，用 `pre_model_hook` 摘要旧消息和大体积工具结果，保留最近消息、关键约束、已确认回答和产物引用。
+7. 模型最终文本作为产物：
+   - `text` 保存为 `.md`；
+   - `json` 解析并按 JSON Schema 校验；失败则节点失败。
+8. 节点成功后保存产物，推进下一个节点；全部完成则 Run 成功。
+9. `ask_user` 触发 LangGraph `interrupt`，写入待回答问题，Run/NodeRun 进入 `waiting_input`；回答后从同一 thread 继续。
+10. 手动重试失败节点时重新读取最新资源，创建新 Attempt；旧 Attempt 保留。
+
+## 7. 模型与 MCP
+
+### 7.1 模型协议
+
+第一版支持三种协议的工具调用：
+
+- OpenAI Chat Completions；
+- OpenAI Responses；
+- Anthropic Messages。
+
+使用 LangChain `ChatOpenAI`（Chat Completions / Responses）和 `ChatAnthropic`，从现有大模型连接配置构造：
+
+- `base_url`、API Key 引用、协议、模型 ID；
+- 输出 token 字段、推理档位映射按现有配置转换；
+- 模型不支持的参数不发送。
+
+### 7.2 MCP
+
+- 将现有 `McpConfig` 转换为 `MultiServerMCPClient` 的服务器配置；
+- 支持 stdio、Streamable HTTP、SSE；
+- 运行时解析 `env`、`headers` 的私密引用；
+- 工具名冲突时使用 `server__tool` 前缀；
+- 绑定 Agent 的所有 MCP 工具都暴露给模型；
+- 不实现配置中心的 Tool 分类。
+
+### 7.3 上下文
+
+节点上下文只包含：
+
+- 节点 Prompt；
+- 绑定 Skill 的 `SKILL.md`（第一版不自动注入其他参考文件）；
+- 上游正式产物；
+- 本节点消息、工具结果、用户回答。
+
+不传递上游完整对话，不跨节点或跨 Run 复用上下文。
+
+## 8. API 与事件
+
+```text
+GET    /api/workflows
+POST   /api/workflows
+GET    /api/workflows/{id}
+PUT    /api/workflows/{id}
+DELETE /api/workflows/{id}
+GET    /api/workflows/{id}/runs
+
+POST   /api/workflows/{id}/runs
+GET    /api/runs/{id}
+GET    /api/runs/{id}/events
+GET    /api/runs/{id}/artifacts/{artifact_id}
+POST   /api/runs/{id}/nodes/{node_run_id}/answer
+POST   /api/runs/{id}/cancel
+POST   /api/runs/{id}/nodes/{node_run_id}/retry
+```
+
+SSE 事件：
+
+```text
+run.updated
+node.updated
+attempt.started / attempt.completed
+message.created
+tool.started / tool.completed
+question.asked / question.answered
+artifact.created
+run.completed / run.failed / run.canceled
+```
+
+事件写入 `run_events` 并带递增 `seq`；SSE 支持 `Last-Event-ID` 补发。模型输出不做 token 级流式。
+
+## 9. 并发与等待
+
+- 不设并发上限、不排队；每个 Run 立即启动；
+- 等待回答的 Run 不执行、不占资源，也没有超时；
+- 多个 Run 可以同时处于 `waiting_input`；
+- 单个 NodeRun 同时最多一个待回答问题；
+- 并发过高造成的模型限流或本机资源压力按运行错误处理，后续再增加可选限流。
+
+## 10. 安全与边界
+
+- 凭据只在运行时解析，不写入消息、事件、产物或运行记录；
+- MCP 工具自动执行，没有逐次审批；工具副作用和幂等性由用户配置的 MCP 服务负责；
+- 旧 Run 不保证可完整复现，因为不保存配置快照；
+- 不做自动恢复；进程停止时运行中断，手动重试；
+- 不把运行历史自动注入下一次任务。
+
+## 11. 测试
+
+- 单元测试：Workflow 校验、状态转换、契约校验、消息/事件写入；
+- 集成测试：使用伪 ChatModel 和伪 MCP 工具跑通单节点、双节点、人工提问、失败重试、取消；
+- 不调用真实外部模型或真实 MCP 服务；
+- 前端验证画布保存、运行详情、等待回答与 SSE 断线补发。
+
+## 12. 未决事项
+
+- MCP 工具副作用的幂等与人工确认策略；
+- LangGraph checkpointer 的保留、清理与备份；
+- Run/Workflow 删除后的历史保留策略；
+- 产物大小上限和大消息截断；
+- 可选并发限流、供应商限流重试；
+- 未来是否需要显式 WorkflowVersion 发布与回滚界面。

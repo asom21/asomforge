@@ -2,7 +2,7 @@
 
 <!-- 说明前后端目录职责、依赖方向和当前实现边界。 -->
 
-状态：配置中心已实现；画布、协作执行与恢复模块仍预留。
+状态：配置中心与第一版线性 Agent 执行已实现；条件/并行链路、调度和自动恢复仍未实现。
 
 ## 1. 组织方式
 
@@ -17,15 +17,17 @@
 ```mermaid
 flowchart TB
     WEB["前端<br/>frontend"] -->|接口请求与事件订阅| API["接口入口<br/>api"]
-    API --> CONFIG["配置中心上下文<br/>configuration"]
+    API --> CONFIG["配置中心<br/>configuration"]
+    API --> EXEC["运行执行<br/>execution"]
+    EXEC --> WORKFLOW["画布定义<br/>workflow"]
+    EXEC -. "读取有效配置" .-> CONFIG
     INFRA["存储与平台设置<br/>infrastructure"] -. "实现端口" .-> CONFIG
     RUNTIME["运行时适配<br/>runtimes"] -. "实现端口" .-> CONFIG
-    WORKER["执行入口<br/>worker（预留）"] -. "后续接入执行上下文" .-> CONFIG
+    AGENT["节点 Agent 运行时<br/>runtimes/agent"] -. "实现" .-> EXEC
+    WORKER["执行入口<br/>worker（预留）"] -. "后续接入" .-> EXEC
 ```
 
-图中箭头表示主要源码依赖方向。`configuration/` 定义资源类型、用例和端口；`api/`、`infrastructure/`、`runtimes/` 作为入站或出站适配器实现边界；具体实现由 main.py 组装注入。后续画布定义与运行执行按产品上下文新增模块，不重新引入跨层同名文件。
-
-当前 main.py 组装配置中心，__main__.py 提供命令入口。
+图中箭头表示主要源码依赖方向。`configuration/` 和 `workflow/` 定义资源与画布；`execution/` 推进运行并保存 SQLite 记录；`api/` 是入站适配，`infrastructure/` 和 `runtimes/` 是出站适配；具体实现由 main.py 组装注入。
 
 ## 3. 前端组织
 
@@ -42,9 +44,11 @@ flowchart TB
 | 目录 | 负责 | 边界 |
 | --- | --- | --- |
 | `configuration/` | 配置资源类型、校验、保存/导入/检查用例与端口 | 不依赖 Web、文件系统或运行时 SDK 的具体实现 |
+| `workflow/` | Workflow 定义、文件仓储和线性图校验 | 不保存运行状态；引用配置资源 ID |
+| `execution/` | Run/NodeRun/Attempt、SQLite 运行记录、事件和产物 | 不直接实现模型或 MCP 细节 |
 | `api/` | HTTP/SSE 入站适配器、请求与事件输出 | 不承载业务规则，不持有唯一状态 |
-| `infrastructure/` | 文件仓储与平台设置存储 | 实现 `configuration/ports.py`，不重新定义业务概念 |
-| `runtimes/` | MCP、模型 HTTP、Codex、Harness 出站适配器 | 将外部协议、进程与会话映射到统一结果 |
+| `infrastructure/` | 文件仓储与平台设置存储 | 实现配置端口，不重新定义业务概念 |
+| `runtimes/` | MCP、模型 HTTP、Codex、Harness 和 LangGraph Agent 适配器 | 将外部协议、进程、会话与模型循环映射到统一结果 |
 | `worker/` | 后台执行入口和生命周期协调 | 预留，后续执行阶段实现 |
 
 模块有多个文件时使用文件夹，文件按职责命名：
@@ -70,7 +74,30 @@ runtimes/
 
 `contracts.py` 放类型与校验，`service.py` 放用例；适配器按生命周期拆分。单文件模块不强行建目录；单个文件约 180 行以内且职责单一时不再拆分。
 
-已有逻辑架构中的交接、人工交互和恢复等职责，后续按产品上下文（画布定义、运行执行）新增模块，沿用同一文件夹与契约/行为分离模式，当前不为这些职责生成空类或额外包。
+### 执行模块（已实现基础闭环）
+
+```text
+workflow/            # 画布定义
+├── contracts.py     # Workflow / Node / Edge
+├── service.py       # 保存、校验、revision
+└── repository.py    # doc/workflows 文件存储
+execution/           # 运行链路
+├── contracts.py     # Run / NodeRun / Attempt / Message / Artifact / Event
+├── service.py       # 启动、回答、取消、重试、查询
+├── engine.py        # 线性调度与状态推进
+├── store.py         # doc/runs SQLite
+├── events.py        # 事件持久化与 SSE
+└── artifacts.py     # 产物写入与契约校验
+runtimes/agent/      # 节点内 Agent 运行时
+├── graph.py         # LangGraph、工具循环、ask_user
+├── models.py        # 模型连接 → LangChain ChatModel
+├── mcp.py           # MCP 配置 → MultiServerMCPClient
+└── context.py       # 上下文组装与压缩
+```
+
+这些模块已实现基础闭环：支持线性链路、手动运行、MCP 工具、人工提问、手动重试、SQLite 运行记录和 SSE；条件/并行、调度和自动恢复仍未实现。设计见[第一版执行链路设计](../superpowers/specs/2026-12-01-v1-execution-design.md)。
+
+已有逻辑架构中的交接、人工交互和恢复等职责，后续按产品上下文新增模块，沿用同一文件夹与契约/行为分离模式，当前不为这些职责生成空类或额外包。
 
 ## 5. 状态与数据边界
 
@@ -80,14 +107,14 @@ runtimes/
 - 前端展示状态，持久化记录支撑执行推进和恢复。
 - 底层会话通过适配器关联，不取代平台运行记录。
 - 配置中心使用 doc/config/ 下的本地文件，private/ 与 logs/ 分别保存私密数据与日志，遵循[本地目录约定](../../doc/README.md)。现有 docs/ 目录继续保存项目文档。
-- 后续运行记录、正式产物、工作区和会话数据的组织及恢复方式在对应阶段讨论，当前不引入数据库。
+- 配置中心不引入数据库；执行链路使用 `doc/runs/runs.sqlite3` 保存运行记录，产物正文仍落在文件。
 
 具体对象定义参见 [架构与核心概念](../../AsomForge-项目说明与架构设计.md)。
 
 ## 6. 当前交付范围
 
-配置中心前后端、文件仓储、导入、连接检查和对应测试已落地；相关入口和命令见 README。
+配置中心前后端、文件仓储、导入、连接检查、第一版线性 Agent 执行、SQLite 运行记录和对应测试已落地；相关入口和命令见 README。
 
-第一阶段已确定为配置中心闭环：本地配置能够导入、真实保存、修改和重新读取，适用的检查能够反馈明确结果。Tool 只预留导航和目录。后续能力逐段设计、实现和验收，当前目录不表示相关功能已经实现。
+第一阶段配置中心闭环已完成；第一版执行链路已实现基础闭环。Tool 仍只保留导航和目录；条件/并行、定时调度、自动恢复和外部运行平台接入尚未实现，当前目录不表示这些能力已经可用。
 
-已经提供前后端依赖锁文件、OpenAPI 和生成接口类型。画布、执行引擎、数据库、迁移与部署脚本尚未引入。
+已经提供前后端依赖锁文件、OpenAPI 和生成接口类型；第一版执行引擎与 SQLite 运行记录已引入。定时调度、数据库迁移和部署脚本尚未引入。
