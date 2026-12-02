@@ -29,8 +29,8 @@
   width: 38px;
   height: 38px;
   border-radius: 12px;
-  color: #fff;
-  background: linear-gradient(145deg, var(--accent), #c58b3e);
+  color: var(--surface);
+  background: linear-gradient(145deg, var(--accent), var(--accent-strong));
   box-shadow: 0 6px 18px var(--focus);
 }
 .workspace-brand strong {
@@ -48,15 +48,15 @@
   min-height: 44px;
   border: 1px solid var(--accent-line);
   border-radius: 10px;
-  background: linear-gradient(180deg, var(--accent), #a56f2b);
-  color: #fff;
+  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+  color: var(--surface);
   font-weight: 700;
   box-shadow: 0 8px 20px var(--focus);
 }
 .new-flow-button:hover {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--surface);
 }
 .sidebar-section-label {
   display: flex;
