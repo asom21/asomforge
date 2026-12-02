@@ -100,9 +100,6 @@ export function ResourceList({
             <Search size={15} />
             搜索
           </button>
-          <button type="button" onClick={reset}>
-            重置
-          </button>
         </div>
         <div className="management-actions">
           <button type="button" className="primary" onClick={onCreate}>
