@@ -338,7 +338,7 @@ export interface paths {
         get: operations["get_workflow_api_workflows__workflow_id__get"];
         /**
          * Update Workflow
-         * @description 校验 revision 后保存 Workflow。
+         * @description 校验 revision 后保存 Workflow，活动运行期间拒绝修改。
          */
         put: operations["update_workflow_api_workflows__workflow_id__put"];
         post?: never;
@@ -590,6 +590,43 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
+        };
+        /**
+         * Attempt
+         * @description 节点的一次实际执行尝试。
+         */
+        Attempt: {
+            /** Id */
+            id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /** Attempt No */
+            attempt_no: number;
+            /** Thread Id */
+            thread_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            /** Config Refs */
+            config_refs?: {
+                [key: string]: unknown;
+            };
+            /**
+             * Message Count
+             * @default 0
+             */
+            message_count: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at?: string;
+            /** Finished At */
+            finished_at?: string | null;
+            /** Error */
+            error?: string | null;
         };
         /**
          * Catalog
@@ -1353,8 +1390,11 @@ export interface components {
          */
         RunDetail: {
             run: components["schemas"]["Run"];
+            workflow?: components["schemas"]["Workflow"] | null;
             /** Nodes */
             nodes: components["schemas"]["NodeRun"][];
+            /** Attempts */
+            attempts?: components["schemas"]["Attempt"][];
             /** Messages */
             messages: components["schemas"]["Message"][];
             /** Artifacts */

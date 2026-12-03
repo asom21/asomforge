@@ -957,7 +957,7 @@
           "workflows"
         ],
         "summary": "Update Workflow",
-        "description": "校验 revision 后保存 Workflow。",
+        "description": "校验 revision 后保存 Workflow，活动运行期间拒绝修改。",
         "operationId": "update_workflow_api_workflows__workflow_id__put",
         "parameters": [
           {
@@ -1610,6 +1610,86 @@
         ],
         "title": "Artifact",
         "description": "节点正式提交的产物索引。"
+      },
+      "Attempt": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "node_run_id": {
+            "type": "string",
+            "title": "Node Run Id"
+          },
+          "attempt_no": {
+            "type": "integer",
+            "title": "Attempt No"
+          },
+          "thread_id": {
+            "type": "string",
+            "title": "Thread Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "running",
+              "waiting_input",
+              "succeeded",
+              "failed",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "config_refs": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Config Refs"
+          },
+          "message_count": {
+            "type": "integer",
+            "title": "Message Count",
+            "default": 0
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "node_run_id",
+          "attempt_no",
+          "thread_id",
+          "status"
+        ],
+        "title": "Attempt",
+        "description": "节点的一次实际执行尝试。"
       },
       "Catalog": {
         "properties": {
@@ -3252,12 +3332,29 @@
           "run": {
             "$ref": "#/components/schemas/Run"
           },
+          "workflow": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Workflow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "nodes": {
             "items": {
               "$ref": "#/components/schemas/NodeRun"
             },
             "type": "array",
             "title": "Nodes"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/Attempt"
+            },
+            "type": "array",
+            "title": "Attempts"
           },
           "messages": {
             "items": {

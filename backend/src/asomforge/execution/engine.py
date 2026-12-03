@@ -73,18 +73,20 @@ class RunEngine:
             )
             for index, node in enumerate(ordered)
         ]
-        await self.store.create_run(run, nodes)
+        await self.store.create_run(run, nodes, workflow.model_dump_json())
         await self._event(run.id, None, "run.updated", {"status": run.status})
         await self._event(run.id, nodes[0].id, "node.updated", {"status": "ready"})
         self._spawn(run.id, self._run_from(run.id, None))
         return run
 
     async def detail(self, run_id: str) -> RunDetail:
-        """组装运行详情。"""
+        """组装运行详情、固定定义和全部尝试。"""
         run = await self.store.get_run(run_id)
         return RunDetail(
             run=run,
+            workflow=await self._workflow_for(run),
             nodes=await self.store.get_node_runs(run_id),
+            attempts=await self.store.list_attempts(run_id),
             messages=await self.store.list_messages(run_id),
             artifacts=await self.store.list_artifacts(run_id),
             pending_question=await self.store.get_pending_question(run_id),
@@ -157,7 +159,9 @@ class RunEngine:
         """从起点或指定节点推进链路，并处理未捕获异常。"""
         try:
             run = await self.store.get_run(run_id)
-            workflow = self.workflows.get(run.workflow_id)
+            workflow = await self._workflow_for(run)
+            if workflow is None:
+                raise ConfigurationError("流程定义不存在，无法继续运行")
             index = 0
             if node_id is not None:
                 ordered = workflow.ordered()
@@ -169,6 +173,18 @@ class RunEngine:
             raise
         except Exception as error:
             await self._fail_run(run_id, error)
+
+    async def _workflow_for(self, run: Run) -> Workflow | None:
+        """优先返回 Run 启动时的定义，旧记录回退到当前文件。"""
+        snapshot = await self.store.get_run_snapshot(run.id)
+        if snapshot is not None:
+            return Workflow.model_validate(snapshot)
+        try:
+            return self.workflows.get(run.workflow_id)
+        except ConfigurationError as error:
+            if error.status == 404:
+                return None
+            raise
 
     async def _execute_from(
         self,

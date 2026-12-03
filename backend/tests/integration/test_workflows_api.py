@@ -1,8 +1,14 @@
-# 验证 Workflow 接口、revision 冲突和线性图校验。
+# 验证 Workflow 接口、revision 冲突、线性图校验和活动运行锁定。
 # @author tianjun
+import asyncio
+from datetime import UTC, datetime
+from uuid import uuid4
+
 from fastapi.testclient import TestClient
 
 from asomforge.configuration.resources.contracts import Draft
+from asomforge.execution.contracts import NodeRun, Run
+from asomforge.execution.store import RunStore
 from asomforge.main import create_app
 
 
@@ -88,3 +94,41 @@ def test_branching_workflow_is_rejected(tmp_path):
     )
     response = client.post("/api/workflows", json=payload)
     assert response.status_code == 422
+
+
+def test_workflow_update_blocked_during_active_run(tmp_path):
+    _, client, model = setup_client(tmp_path)
+    workflow = client.post("/api/workflows", json=draft(model.id)).json()
+
+    async def seed():
+        """插入一条执行中的 Run，模拟活动运行。"""
+        store = RunStore(tmp_path / "runs" / "runs.sqlite3")
+        now = datetime.now(UTC)
+        run = Run(
+            id=str(uuid4()),
+            workflow_id=workflow["id"],
+            workflow_revision=1,
+            title="活动运行",
+            input="继续",
+            status="running",
+            created_at=now,
+            started_at=now,
+        )
+        node = NodeRun(
+            id=str(uuid4()),
+            run_id=run.id,
+            node_id="n1",
+            name="需求分析",
+            order_index=0,
+            status="ready",
+            created_at=now,
+        )
+        await store.create_run(run, [node], workflow_snapshot="{}")
+
+    asyncio.run(seed())
+    blocked = client.put(
+        f"/api/workflows/{workflow['id']}",
+        json=draft(model.id, revision=1),
+    )
+    assert blocked.status_code == 409
+    assert "已锁定" in blocked.json()["detail"]

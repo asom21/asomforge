@@ -29,8 +29,10 @@ def workflow_router(service: WorkflowService, runs: RunStore) -> APIRouter:
         return service.get(workflow_id)
 
     @router.put("/{workflow_id}", response_model=Workflow)
-    def update_workflow(workflow_id: str, draft: WorkflowDraft):
-        """校验 revision 后保存 Workflow。"""
+    async def update_workflow(workflow_id: str, draft: WorkflowDraft):
+        """校验 revision 后保存 Workflow，活动运行期间拒绝修改。"""
+        if await runs.has_active_runs(workflow_id):
+            raise ConfigurationError("存在运行中或等待回答的任务，流程定义已锁定", 409)
         return service.update(workflow_id, draft)
 
     @router.delete("/{workflow_id}", status_code=204)

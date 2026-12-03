@@ -6,7 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from asomforge.workflow.contracts import AgentNode
+from asomforge.workflow.contracts import AgentNode, Workflow
 
 RunStatus = Literal["running", "waiting_input", "succeeded", "failed", "canceled"]
 NodeRunStatus = Literal[
@@ -157,7 +157,9 @@ class RunDetail(ExecutionContract):
     """运行详情接口的完整响应。"""
 
     run: Run
+    workflow: Workflow | None = None
     nodes: list[NodeRun]
+    attempts: list[Attempt] = Field(default_factory=list)
     messages: list[Message]
     artifacts: list[Artifact]
     pending_question: PendingQuestion | None = None

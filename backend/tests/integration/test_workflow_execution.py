@@ -180,3 +180,24 @@ async def test_retry_failed_node_reuses_upstream_artifact(tmp_path):
     assert detail.nodes[1].attempt_count == 2
     assert len(detail.artifacts) == 2
     assert runner.inputs == ["做一个功能", "需求分析结果", "需求分析结果"]
+
+
+@pytest.mark.asyncio
+async def test_run_detail_keeps_definition_snapshot(tmp_path):
+    engine, store, workflow, runner = setup(tmp_path)
+    run = await engine.start_run(workflow.id, RunCreate(input="做一个功能"))
+    await wait_for(store, run.id, {"succeeded"})
+    engine.workflows.update(
+        workflow.id,
+        WorkflowDraft(
+            name="改名后的流程",
+            revision=workflow.revision,
+            nodes=workflow.nodes,
+            edges=workflow.edges,
+        ),
+    )
+    detail = await engine.detail(run.id)
+    assert detail.workflow is not None
+    assert detail.workflow.name == "测试流程"
+    assert detail.workflow.revision == workflow.revision
+    assert [attempt.attempt_no for attempt in detail.attempts] == [1, 1]

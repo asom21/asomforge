@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS runs (
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
-    error TEXT
+    error TEXT,
+    workflow_snapshot TEXT
 );
 CREATE TABLE IF NOT EXISTS node_runs (
     id TEXT PRIMARY KEY,
@@ -138,6 +139,10 @@ class RunStore:
                 await db.execute("PRAGMA journal_mode=WAL")
                 await db.execute("PRAGMA busy_timeout=5000")
                 await db.executescript(SCHEMA)
+                cursor = await db.execute("PRAGMA table_info(runs)")
+                columns = {row[1] for row in await cursor.fetchall()}
+                if "workflow_snapshot" not in columns:
+                    await db.execute("ALTER TABLE runs ADD COLUMN workflow_snapshot TEXT")
                 await db.commit()
             self._initialized = True
 
@@ -149,12 +154,14 @@ class RunStore:
         await db.execute("PRAGMA foreign_keys=ON")
         return db
 
-    async def create_run(self, run: Run, nodes: list[NodeRun]) -> None:
-        """在一个事务中创建 Run 和它的节点记录。"""
+    async def create_run(self, run: Run, nodes: list[NodeRun], workflow_snapshot: str) -> None:
+        """在事务中创建 Run、节点记录和流程定义快照。"""
         db = await self._connect()
         try:
             await db.execute(
-                "INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO runs (id, workflow_id, workflow_revision, title, input, status, "
+                "created_at, started_at, finished_at, error, workflow_snapshot) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run.id,
                     run.workflow_id,
@@ -166,6 +173,7 @@ class RunStore:
                     iso(run.started_at),
                     iso(run.finished_at),
                     run.error,
+                    workflow_snapshot,
                 ),
             )
             for node in nodes:
@@ -201,7 +209,42 @@ class RunStore:
             await db.close()
         if row is None:
             raise ConfigurationError("运行不存在", 404)
-        return Run.model_validate(dict(row))
+        data = dict(row)
+        data.pop("workflow_snapshot", None)
+        return Run.model_validate(data)
+
+    async def get_run_snapshot(self, run_id: str) -> dict | None:
+        """读取 Run 启动时固定的 Workflow 定义。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute("SELECT workflow_snapshot FROM runs WHERE id = ?", (run_id,))
+            ).fetchone()
+        finally:
+            await db.close()
+        if row is None:
+            raise ConfigurationError("运行不存在", 404)
+        return json.loads(row[0]) if row[0] else None
+
+    async def list_attempts(self, run_id: str) -> list[Attempt]:
+        """按节点顺序读取 Run 的全部执行尝试。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT attempts.* FROM attempts "
+                "JOIN node_runs ON node_runs.id = attempts.node_run_id "
+                "WHERE node_runs.run_id = ? ORDER BY node_runs.order_index, attempts.attempt_no",
+                (run_id,),
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        attempts = []
+        for row in rows:
+            data = dict(row)
+            data["config_refs"] = json.loads(data["config_refs"] or "{}")
+            attempts.append(Attempt.model_validate(data))
+        return attempts
 
     async def list_runs(self, workflow_id: str | None = None) -> list[RunSummary]:
         """列出运行摘要。"""
