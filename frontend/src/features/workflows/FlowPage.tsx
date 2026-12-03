@@ -35,12 +35,14 @@ type Resources = {
 
 export function FlowPage({
   workflow,
+  locked = false,
   onBack,
   onSaved,
   onRunStarted,
   onDeleted,
 }: {
   workflow: Workflow;
+  locked?: boolean;
   onBack: () => void;
   onSaved: (workflow: Workflow) => void;
   onRunStarted: (run: Run) => void;
@@ -125,6 +127,7 @@ export function FlowPage({
   }
 
   function addNode() {
+    if (locked) return;
     const model = resources.models[0];
     if (!model) {
       setError('请先在配置中心添加并启用一个大模型连接');
@@ -145,7 +148,7 @@ export function FlowPage({
   }
 
   function connect(connection: Connection) {
-    if (!connection.source || !connection.target) return;
+    if (locked || !connection.source || !connection.target) return;
     const contract: HandoffContract = defaultContract();
     const edge: FlowEdge<FlowEdgeData> = {
       id: crypto.randomUUID(),
@@ -174,6 +177,10 @@ export function FlowPage({
   }
 
   async function save(): Promise<Workflow | null> {
+    if (locked) {
+      setError('有运行中的任务，流程定义已锁定');
+      return null;
+    }
     if (!name.trim()) {
       setError('请填写流程名称');
       return null;
@@ -236,11 +243,21 @@ export function FlowPage({
           </span>
         </div>
         <div className="flow-actions">
-          <button type="button" onClick={() => setSettingsOpen(true)}>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            disabled={locked}
+            title={locked ? '有运行中的任务，暂不能修改流程设置' : undefined}
+          >
             <Settings2 size={15} />
             流程设置
           </button>
-          <button type="button" onClick={() => void save()} disabled={saving}>
+          <button
+            type="button"
+            onClick={() => void save()}
+            disabled={saving || locked}
+            title={locked ? '有运行中的任务，暂不能保存修改' : undefined}
+          >
             <Save size={15} />
             {saving ? '保存中…' : '保存'}
           </button>
@@ -251,12 +268,18 @@ export function FlowPage({
             type="button"
             className="icon-button danger-icon"
             aria-label="删除流程"
+            disabled={locked}
             onClick={() => void remove()}
           >
             <Trash2 size={16} />
           </button>
         </div>
       </header>
+      {locked && (
+        <div className="flow-banner locked" role="status">
+          有运行中的任务，流程定义已锁定；任务结束后可编辑。
+        </div>
+      )}
       {(error || notice) && (
         <div className={`flow-banner ${error ? 'error' : 'success'}`} role="status">
           {error || notice}
@@ -265,22 +288,27 @@ export function FlowPage({
       <div className="flow-body">
         <section className="flow-stage">
           <div className="canvas-toolbar">
-            <button type="button" onClick={addNode}>
+            <button type="button" onClick={addNode} disabled={locked}>
               <Plus size={15} /> 添加节点
             </button>
-            <span>拖动节点排版，从右侧端点连到下一个节点</span>
+            <span>
+              {locked ? '有运行中的任务，当前为只读' : '拖动节点排版，从右侧端点连到下一个节点'}
+            </span>
           </div>
           <FlowCanvas
             nodes={nodes}
             edges={edges}
+            readOnly={locked}
             onNodesChange={(changes) => setNodes((current) => changes.applyTo(current))}
             onEdgesChange={(changes) => setEdges((current) => changes.applyTo(current))}
             onConnect={connect}
             onSelectNode={(id) => {
+              if (locked) return;
               setEditingNodeId(id);
               setEditingEdgeId(null);
             }}
             onSelectEdge={(id) => {
+              if (locked) return;
               setEditingEdgeId(id);
               setEditingNodeId(null);
             }}

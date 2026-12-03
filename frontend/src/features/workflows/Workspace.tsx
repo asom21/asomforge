@@ -17,16 +17,9 @@ import {
 } from '../../api/workflows';
 import { ThemeToggle } from '../../app/ThemeToggle';
 import { FlowPage } from './FlowPage';
-import { RunDetail } from '../runs/RunDetail';
+import { RunCanvas } from '../runs/RunCanvas';
+import { isActiveStatus, statusLabel } from '../runs/status';
 import { newAgentNode } from './model';
-
-const statusLabels: Record<string, string> = {
-  running: '执行中',
-  waiting_input: '等待回答',
-  succeeded: '已完成',
-  failed: '失败',
-  canceled: '已取消',
-};
 
 export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => void }) {
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
@@ -62,6 +55,14 @@ export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => 
     return () => controller.abort();
   }, [load]);
 
+  const hasActiveRuns = runs.some((run) => isActiveStatus(run.status));
+
+  useEffect(() => {
+    if (!hasActiveRuns) return;
+    const timer = window.setInterval(() => void load(), 3000);
+    return () => window.clearInterval(timer);
+  }, [hasActiveRuns, load]);
+
   useEffect(() => {
     const url = new URL(window.location.href);
     if (selectedFlowId) url.searchParams.set('flow', selectedFlowId);
@@ -73,6 +74,9 @@ export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => 
 
   const selectedFlow = workflows.find((workflow) => workflow.id === selectedFlowId) ?? null;
   const selectedRun = runs.find((run) => run.id === selectedRunId) ?? null;
+  const flowLocked = selectedFlow
+    ? runs.some((run) => run.workflow_id === selectedFlow.id && isActiveStatus(run.status))
+    : false;
 
   async function createFlow() {
     try {
@@ -162,7 +166,7 @@ export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => 
                       >
                         <i className={`run-dot ${run.status}`} />
                         <span>{run.title}</span>
-                        <small>{statusLabels[run.status] ?? run.status}</small>
+                        <small>{statusLabel(run.status)}</small>
                       </button>
                     ))}
                   </div>
@@ -189,15 +193,21 @@ export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => 
           </div>
         )}
         {selectedRun ? (
-          <RunDetail
+          <RunCanvas
+            key={selectedRun.id}
             runId={selectedRun.id}
             onBack={() => setSelectedRunId(null)}
-            onChanged={() => void load()}
+            onChanged={load}
+            onEditFlow={(workflowId) => {
+              setSelectedFlowId(workflowId);
+              setSelectedRunId(null);
+            }}
           />
         ) : selectedFlow ? (
           <FlowPage
             key={selectedFlow.id}
             workflow={selectedFlow}
+            locked={flowLocked}
             onBack={() => setSelectedFlowId(null)}
             onSaved={(saved) =>
               setWorkflows((current) =>

@@ -1,9 +1,34 @@
 // 在 Workflow JSON 与 React Flow 节点、连线之间转换。
 import { MarkerType, type Edge as FlowEdge, type Node } from '@xyflow/react';
-import type { AgentNode, Edge, HandoffContract, Workflow } from '../../api/workflows';
+import type { AgentNode, Edge, HandoffContract, NodeRun, Workflow } from '../../api/workflows';
 
-export type AgentNodeData = { node: AgentNode; [key: string]: unknown };
+export type AgentNodeData = {
+  node: AgentNode;
+  status?: NodeRun['status'];
+  attemptCount?: number;
+  [key: string]: unknown;
+};
 export type FlowEdgeData = { contract: HandoffContract; [key: string]: unknown };
+
+export const nodeStatusLabels: Record<string, string> = {
+  pending: '等待',
+  ready: '就绪',
+  running: '执行中',
+  waiting_input: '等待回答',
+  succeeded: '已完成',
+  failed: '失败',
+  canceled: '已取消',
+};
+
+const edgeStatusColors: Partial<Record<NodeRun['status'], string>> = {
+  succeeded: 'var(--success)',
+  failed: 'var(--danger)',
+  waiting_input: 'var(--warning)',
+};
+
+function edgeColor(status?: NodeRun['status']): string {
+  return (status && edgeStatusColors[status]) || 'var(--accent)';
+}
 
 export function defaultContract(): HandoffContract {
   return { format: 'text', json_schema: null };
@@ -32,6 +57,33 @@ export function toFlowEdges(workflow: Workflow): FlowEdge<FlowEdgeData>[] {
     markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--accent)' },
     style: { stroke: 'var(--accent)' },
   }));
+}
+
+export function toRunNodes(workflow: Workflow, nodeRuns: NodeRun[]): Node<AgentNodeData>[] {
+  const byNode = new Map(nodeRuns.map((item) => [item.node_id, item]));
+  return toFlowNodes(workflow).map((flowNode) => {
+    const run = byNode.get(flowNode.id);
+    return {
+      ...flowNode,
+      data: {
+        node: flowNode.data.node,
+        status: run?.status,
+        attemptCount: run?.attempt_count,
+      },
+    };
+  });
+}
+
+export function toRunEdges(workflow: Workflow, nodeRuns: NodeRun[]): FlowEdge<FlowEdgeData>[] {
+  const byNode = new Map(nodeRuns.map((item) => [item.node_id, item]));
+  return toFlowEdges(workflow).map((flowEdge) => {
+    const color = edgeColor(byNode.get(flowEdge.target)?.status);
+    return {
+      ...flowEdge,
+      markerEnd: { type: MarkerType.ArrowClosed, color },
+      style: { stroke: color },
+    };
+  });
 }
 
 export function newAgentNode(modelId: string, index: number): AgentNode {

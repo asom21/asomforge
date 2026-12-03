@@ -9,6 +9,8 @@ export type HandoffContract = components['schemas']['HandoffContract'];
 export type Run = components['schemas']['Run'];
 export type RunSummary = components['schemas']['RunSummary'];
 export type RunDetail = components['schemas']['RunDetail'];
+export type NodeRun = components['schemas']['NodeRun'];
+export type Attempt = components['schemas']['Attempt'];
 export interface RunEvent {
   seq: number;
   run_id: string;

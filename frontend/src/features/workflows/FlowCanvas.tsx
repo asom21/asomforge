@@ -48,6 +48,7 @@ export function FlowCanvas({
   onConnect,
   onSelectNode,
   onSelectEdge,
+  readOnly = false,
 }: {
   nodes: Node<AgentNodeData>[];
   edges: Edge<FlowEdgeData>[];
@@ -56,6 +57,7 @@ export function FlowCanvas({
   onConnect: (connection: Connection) => void;
   onSelectNode: (id: string | null) => void;
   onSelectEdge: (id: string | null) => void;
+  readOnly?: boolean;
 }) {
   return (
     <ReactFlow
@@ -64,9 +66,11 @@ export function FlowCanvas({
       nodeTypes={nodeTypes}
       onNodesChange={onNodesChange}
       onEdgesChange={onEdgesChange}
-      onConnect={onConnect}
+      onConnect={readOnly ? undefined : onConnect}
       onNodeClick={(_, node) => onSelectNode(node.id)}
       onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
+      nodesDraggable={!readOnly}
+      nodesConnectable={!readOnly}
       onPaneClick={() => {
         onSelectNode(null);
         onSelectEdge(null);

@@ -35,7 +35,7 @@ flowchart TB
 
 - `configuration/`：Skill、MCP、Prompt、大模型、运行平台配置的管理、导入及适用的校验与可用性测试；Tool 导航预留，暂不实现。
 - `workflows/`：画布、节点和协作链路定义。
-- `runs/`：运行进度、对话、产物与历史。
+- `runs/`：只读运行画布、提问与节点详情弹窗、产物与历史。
 
 `app/` 组织页面，`components/` 承载通用组件，`api/` 封装后端通信，生成接口类型保存在 api/schema.d.ts，types/ 仍预留。
 

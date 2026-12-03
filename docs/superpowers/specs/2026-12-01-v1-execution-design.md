@@ -106,7 +106,7 @@ Workflow 保存为 `doc/workflows/<uuid>.json`，使用原子写入和 `revision
 
 | 表 | 主要内容 |
 | --- | --- |
-| `runs` | workflow_id、workflow_revision、title、input、status、时间、错误 |
+| `runs` | workflow_id、workflow_revision、workflow_snapshot、title、input、status、时间、错误 |
 | `node_runs` | run_id、node_id、状态、当前 Attempt、输入/输出产物引用 |
 | `attempts` | node_run_id、attempt_no、thread_id、状态、配置引用、时间、错误 |
 | `messages` | run/node/attempt、序号、角色、内容、工具调用与结果 |
@@ -119,11 +119,13 @@ Workflow 保存为 `doc/workflows/<uuid>.json`，使用原子写入和 `revision
 - 产物正文放 `doc/runs/<run_id>/artifacts/<node_run_id>/`。
 - 私密凭据只保存引用，不进入数据库、消息或产物。
 
-### 4.1 不保存配置快照
+### 4.1 Workflow 定义快照与资源引用
 
-Run 启动时读取最新 Workflow 和资源，在内存中固定；Run/Attempt 只记录资源 ID + revision，不保存配置正文。
+Run 启动时保存一份 Workflow 定义快照（节点、连线、位置和交接契约），运行画布始终展示启动时的定义；旧 Run 缺少快照时回退到当前 Workflow 文件。
 
-因此资源之后被修改或删除时，旧 Run 可以显示使用了哪些 revision，但无法完整还原当时的 Skill/Prompt/MCP 内容。第一版接受这个限制。
+Run/Attempt 仍只记录 Skill、MCP 和模型的 ID + revision，不保存资源正文。因此资源之后被修改或删除时，旧 Run 可以显示使用了哪些 revision，但无法完整还原当时的 Skill/Prompt/MCP 内容。第一版接受这个限制。
+
+有活动 Run（`running` 或 `waiting_input`）时，禁止修改和删除对应 Workflow 定义；Run 结束后恢复编辑。
 
 ## 5. 状态机
 
@@ -184,9 +186,33 @@ running -> failed
 9. `ask_user` 触发 LangGraph `interrupt`，写入待回答问题，Run/NodeRun 进入 `waiting_input`；回答后从同一 thread 继续。
 10. 手动重试失败节点时重新读取最新资源，创建新 Attempt；旧 Attempt 保留。
 
-## 7. 模型与 MCP
+## 7. 运行界面
 
-### 7.1 模型协议
+### 7.1 入口与只读画布
+
+- 左侧点击流程进入可编辑的流程画布；点击流程下的任务进入只读的运行画布。
+- 运行画布展示该 Run 启动时的 Workflow 定义，不允许拖动节点、建立连线或修改配置。
+- 活动 Run 期间锁定对应流程定义：前端禁用编辑操作，后端拒绝 Workflow 更新和删除。
+
+### 7.2 节点状态与提问
+
+- 节点状态：等待灰色、就绪/执行中蓝色、等待回答琥珀、完成绿色、失败红色、取消灰色。
+- 节点完成后保持绿色，下一个节点自动进入执行中；连线随目标节点状态着色。
+- Agent 调用 `ask_user` 时，运行画布右上角显示红色感叹号和“待回答”入口。
+- 点击红色提醒打开回答弹窗，默认只展示当前提问和回答框，最近上下文可展开；提交后弹窗关闭、节点恢复执行。
+- 回答弹窗的“历史记录”打开当前节点的完整问答，按尝试分组，只读，不跨节点。
+
+### 7.3 详情与节点查看
+
+- 页头显示任务标题、所属流程、状态和开始时间；操作包括“详情”“编辑流程”和“取消”。
+- “编辑流程”在活动 Run 期间禁用；“取消”仅在活动 Run 期间显示。
+- “详情”打开运行记录总览：每个节点显示状态、尝试次数和产物数量，点击节点查看该节点的对话、产物和尝试。
+- 点击等待回答的节点直接打开回答弹窗；其他节点点击打开只读节点详情。
+- 节点对话只包含该节点的消息，不混合其他节点的对话。
+
+## 8. 模型与 MCP
+
+### 8.1 模型协议
 
 第一版支持三种协议的工具调用：
 
@@ -200,7 +226,7 @@ running -> failed
 - 输出 token 字段、推理档位映射按现有配置转换；
 - 模型不支持的参数不发送。
 
-### 7.2 MCP
+### 8.2 MCP
 
 - 将现有 `McpConfig` 转换为 `MultiServerMCPClient` 的服务器配置；
 - 支持 stdio、Streamable HTTP、SSE；
@@ -209,7 +235,7 @@ running -> failed
 - 绑定 Agent 的所有 MCP 工具都暴露给模型；
 - 不实现配置中心的 Tool 分类。
 
-### 7.3 上下文
+### 8.3 上下文
 
 节点上下文只包含：
 
@@ -220,7 +246,7 @@ running -> failed
 
 不传递上游完整对话，不跨节点或跨 Run 复用上下文。
 
-## 8. API 与事件
+## 9. API 与事件
 
 ```text
 GET    /api/workflows
@@ -254,7 +280,7 @@ run.completed / run.failed / run.canceled
 
 事件写入 `run_events` 并带递增 `seq`；SSE 支持 `Last-Event-ID` 补发。模型输出不做 token 级流式。
 
-## 9. 并发与等待
+## 10. 并发与等待
 
 - 不设并发上限、不排队；每个 Run 立即启动；
 - 等待回答的 Run 不执行、不占资源，也没有超时；
@@ -262,22 +288,22 @@ run.completed / run.failed / run.canceled
 - 单个 NodeRun 同时最多一个待回答问题；
 - 并发过高造成的模型限流或本机资源压力按运行错误处理，后续再增加可选限流。
 
-## 10. 安全与边界
+## 11. 安全与边界
 
 - 凭据只在运行时解析，不写入消息、事件、产物或运行记录；
 - MCP 工具自动执行，没有逐次审批；工具副作用和幂等性由用户配置的 MCP 服务负责；
-- 旧 Run 不保证可完整复现，因为不保存配置快照；
+- Workflow 定义保存快照，Skill/MCP/Prompt 正文不保存，旧 Run 仍不保证完整复现资源内容；
 - 不做自动恢复；进程停止时运行中断，手动重试；
 - 不把运行历史自动注入下一次任务。
 
-## 11. 测试
+## 12. 测试
 
 - 单元测试：Workflow 校验、状态转换、契约校验、消息/事件写入；
 - 集成测试：使用伪 ChatModel 和伪 MCP 工具跑通单节点、双节点、人工提问、失败重试、取消；
 - 不调用真实外部模型或真实 MCP 服务；
-- 前端验证画布保存、运行详情、等待回答与 SSE 断线补发。
+- 前端验证画布保存、运行画布状态、提问弹窗、节点详情与历史、SSE 断线补发。
 
-## 12. 未决事项
+## 13. 未决事项
 
 - MCP 工具副作用的幂等与人工确认策略；
 - LangGraph checkpointer 的保留、清理与备份；
