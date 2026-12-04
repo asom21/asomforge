@@ -3,6 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -171,6 +172,7 @@ class AgentMessage:
 
     role: MessageRole
     content: str
+    id: str = field(default_factory=lambda: str(uuid4()))
     tool_name: str | None = None
     tool_call_id: str | None = None
     tool_calls: list[dict] = field(default_factory=list)
@@ -190,6 +192,8 @@ class NodeContext:
     system_prompt: str
     allow_questions: bool
     thread_id: str
+    skill_files: dict[str, bytes] = field(default_factory=dict)
+    response_schema: dict | None = None
 
 
 @dataclass

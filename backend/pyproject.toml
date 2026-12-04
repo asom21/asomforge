@@ -19,6 +19,8 @@ dependencies = [
   "langchain-mcp-adapters>=0.3.2",
   "aiosqlite>=0.22.1",
   "jsonschema>=4.26.0",
+  "deepagents>=0.7.44,<0.8",
+  "langfuse>=4,<6",
 ]
 
 [dependency-groups]

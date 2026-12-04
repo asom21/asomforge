@@ -396,6 +396,16 @@ class RunStore:
             await db.close()
         return stored
 
+    async def list_message_ids(self, attempt_id: str) -> set[str]:
+        """读取一次尝试已保存的消息 ID。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute("SELECT id FROM messages WHERE attempt_id = ?", (attempt_id,))
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return {row[0] for row in rows}
+
     async def list_messages(self, run_id: str) -> list[Message]:
         """按序号读取 Run 的全部消息。"""
         db = await self._connect()

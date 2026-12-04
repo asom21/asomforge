@@ -348,11 +348,13 @@ class RunEngine:
         """解析节点配置、上游产物并组装 Agent 上下文。"""
         model_resource = self.configurations.repository.get("models", node.model_id)
         model_config = self.configurations.resolved(model_resource)
-        skill_contents = []
+        skill_files = {}
         skill_refs = []
         for skill_id in node.skill_ids:
             resource = self.configurations.repository.get("skills", skill_id)
-            skill_contents.append((resource.name, str(resource.config.get("content", ""))))
+            package = str(resource.config["skill_name"])
+            for relative, content in self.configurations.repository.asset_files(skill_id).items():
+                skill_files[f"/skills/{package}/{relative}"] = content
             skill_refs.append({"id": resource.id, "revision": resource.revision})
         mcp_configs = []
         mcp_refs = []
@@ -382,13 +384,14 @@ class RunEngine:
             await self.store.update_node_run(node_run.id, input_artifact_id=artifact.id)
         outgoing = workflow.outgoing(node.id)
         output_contract = outgoing.contract if outgoing else HandoffContract(format="text")
-        system_prompt = self._system_prompt(node, skill_contents, output_contract)
+        system_prompt = self._system_prompt(node, output_contract)
         config_refs = {
             "model": {"id": model_resource.id, "revision": model_resource.revision},
             "skills": skill_refs,
             "mcp": mcp_refs,
         }
         await self.store.update_attempt_config_refs(attempt.id, config_refs)
+        response_schema = output_contract.json_schema if output_contract.format == "json" else None
         return NodeContext(
             run_id=run.id,
             node_run_id=node_run.id,
@@ -400,18 +403,13 @@ class RunEngine:
             system_prompt=system_prompt,
             allow_questions=node.allow_questions,
             thread_id=attempt.thread_id,
+            skill_files=skill_files,
+            response_schema=response_schema,
         )
 
-    def _system_prompt(
-        self,
-        node: AgentNode,
-        skills: list[tuple[str, str]],
-        contract: HandoffContract,
-    ) -> str:
-        """组装节点系统提示词。"""
+    def _system_prompt(self, node: AgentNode, contract: HandoffContract) -> str:
+        """组装节点系统提示词，Skill 由运行时按需加载。"""
         parts = [node.prompt.strip()]
-        for name, content in skills:
-            parts.append(f"## Skill：{name}\n{content.strip()}")
         parts.append("## 产物要求")
         if contract.format == "json":
             parts.append("请只输出合法 JSON，不要包裹 Markdown 代码块。")
@@ -424,11 +422,16 @@ class RunEngine:
     async def _store_messages(
         self, run: Run, node_run: NodeRun, attempt: Attempt, messages: list[AgentMessage]
     ) -> None:
-        """只保存本次调用新增的消息。"""
+        """只保存新增消息；上下文压缩导致历史变短时按消息 ID 去重。"""
         start = attempt.message_count
-        for item in messages[start:]:
+        if len(messages) >= start:
+            pending = messages[start:]
+        else:
+            stored_ids = await self.store.list_message_ids(attempt.id)
+            pending = [item for item in messages if f"{attempt.id}:{item.id}" not in stored_ids]
+        for item in pending:
             message = Message(
-                id=str(uuid4()),
+                id=f"{attempt.id}:{item.id}",
                 run_id=run.id,
                 node_run_id=node_run.id,
                 attempt_id=attempt.id,
