@@ -182,13 +182,17 @@ async def test_process_timeout_and_cancel_release_child(tmp_path):
         task = asyncio.create_task(run_with_deadline(ready))
         try:
             deadline = await ready
-            # 启动是前置条件；只有子进程报告 PID 后才测量清理。
+            # 启动是前置条件；PID 文件可能先创建后写入，读到完整内容才测量清理。
             async with asyncio.timeout(10):
-                while not marker.exists():
+                while True:
+                    try:
+                        pid = int(marker.read_text())
+                        break
+                    except (FileNotFoundError, ValueError):
+                        pass
                     if task.done():
                         pytest.fail(f"Child exited before reporting its PID: {await task!r}")
                     await asyncio.sleep(0.02)
-            pid = int(marker.read_text())
             if cancel:
                 task.cancel()
             else:
