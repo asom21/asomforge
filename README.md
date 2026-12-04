@@ -115,6 +115,8 @@ pnpm --dir frontend dev -- --port 5174
 
 两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；修改后端端口时，也需同步调整 frontend/vite.config.ts 中的 API 代理目标。
 
+运行观测可选：建立到自托管 Langfuse 的 SSH 隧道，并在启动后端前设置 `LANGFUSE_HOST`、`LANGFUSE_PUBLIC_KEY`、`LANGFUSE_SECRET_KEY`；未设置时自动跳过，不影响执行。部署与访问方式见 [ADR 0004](./docs/decisions/0004-self-hosted-langfuse-observability.md)。
+
 生产构建可执行 `pnpm --dir frontend build`，构建产物由后端一并提供，此时可直接访问后端地址；该方式不提供前端开发热更新。
 
 常用验证命令：

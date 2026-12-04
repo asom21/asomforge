@@ -23,6 +23,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - 正常上下游交接由平台自动完成，不强制插入人工确认。
 - 不将运行历史自动等同于下一次任务的模型上下文。
 - 当前界面、后端与 Agent 执行在本地，配置中心使用本地文件，运行记录使用 SQLite；不引入用户体系或云端数据库。后续运行数据是否使用云端存储另行讨论；本地应用停止期间不执行任务。
+- 运行观测使用自托管 Langfuse，只经 SSH 隧道访问，凭据在观测侧脱敏；观测失败不改变执行结果，不将观测数据上传第三方服务。
 - doc/ 是固定的本地数据根目录，config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
 - 关注常驻服务和并发运行的资源开销，按阶段需要引入依赖；不以减少已确认业务流程来降低实现复杂度。
 - 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；浅灰与白色为底，浅蓝强调，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Codex 与 DeepSeek Harness 固定入口。动态效果服务于选中、切换和结果反馈，并支持减少动态效果。
@@ -36,6 +37,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - `infrastructure/` 实现文件仓储与平台设置存储；`runtimes/` 按运行平台建文件夹（`codex/`、`harness/`、`model_http/`、`agent/`），单文件适配器保持平铺（如 `mcp.py`）。二者实现 `configuration/ports.py` 或执行模块端口约定的接口，由 `main.py` 组装注入。
 - `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`execution/` 管理 Run/NodeRun/Attempt、SQLite 运行记录、事件与产物；`runtimes/agent/` 使用 LangGraph、LangChain 和 MCP 工具执行节点。
 - 后续新增模块（新的运行平台或配置类型）沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
+- Agent 运行时优先使用 LangChain / Deep Agents 自带能力（工具循环、Skill 渐进加载、上下文压缩、结构化输出），自研代码只保留平台适配；默认关闭 general-purpose 子 Agent。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。
 - 图中的模块是逻辑职责，不要求为每个模块建立独立服务。
 

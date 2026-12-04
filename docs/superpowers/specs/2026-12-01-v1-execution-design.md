@@ -171,17 +171,19 @@ running -> failed
 
 1. `POST /api/workflows/{id}/runs` 校验流程与资源，创建 Run、NodeRun 和初始消息，立即返回 `run_id`。
 2. 后台 asyncio Task 启动第一个节点，创建 Attempt。
-3. 用 LangGraph `create_react_agent` 构建节点 Agent：
+3. 用 Deep Agents `create_deep_agent` 构建节点 Agent：
    - LangChain ChatModel 映射三种模型协议；
-   - `MultiServerMCPClient` 加载绑定的 MCP 工具；
-   - system prompt = 节点 Prompt + Skill 的 `SKILL.md` + 输出契约说明；
-   - 输入 = Run 初始 input 或上游产物。
-4. 模型自行决定是否调用 MCP 工具；工具自动执行，不做逐次审批，最多 20 轮；节点实际执行超时默认 10 分钟。
+   - `MultiServerMCPClient` 加载绑定的 MCP 工具，按需加入 `ask_user`；
+   - system prompt = 节点 Prompt + 输出契约说明；Skill 清单由 SkillsMiddleware 注入；
+   - 绑定的 Skill 包写入只读 `/skills/` 虚拟目录，模型按需读取 `SKILL.md` 与附件；
+   - 输入 = Run 初始 input 或上游产物；
+   - 默认 general-purpose 子 Agent 关闭。
+4. 模型自行决定是否调用 MCP 工具；工具自动执行，不做逐次审批；节点总超时默认 10 分钟，图递归上限 60 步。
 5. 工具执行错误作为工具结果返回模型；MCP 连接/协议级失败使节点失败。
-6. 上下文超过模型预算约 80% 时，用 `pre_model_hook` 摘要旧消息和大体积工具结果，保留最近消息、关键约束、已确认回答和产物引用。
-7. 模型最终文本作为产物：
-   - `text` 保存为 `.md`；
-   - `json` 解析并按 JSON Schema 校验；失败则节点失败。
+6. 上下文接近模型预算时，使用 Deep Agents 内置摘要中间件压缩较早消息，保留最近消息。
+7. 产物按交接契约生成：
+   - `text` 取模型最终消息，保存为 `.md`；
+   - `json` 通过 `response_format` 生成结构化结果，取 `structured_response` 并按 JSON Schema 校验；失败则节点失败。
 8. 节点成功后保存产物，推进下一个节点；全部完成则 Run 成功。
 9. `ask_user` 触发 LangGraph `interrupt`，写入待回答问题，Run/NodeRun 进入 `waiting_input`；回答后从同一 thread 继续。
 10. 手动重试失败节点时重新读取最新资源，创建新 Attempt；旧 Attempt 保留。
@@ -240,11 +242,11 @@ running -> failed
 节点上下文只包含：
 
 - 节点 Prompt；
-- 绑定 Skill 的 `SKILL.md`（第一版不自动注入其他参考文件）；
+- 绑定 Skill 的名称和描述；`SKILL.md` 正文与包内附件由模型按需读取；
 - 上游正式产物；
 - 本节点消息、工具结果、用户回答。
 
-不传递上游完整对话，不跨节点或跨 Run 复用上下文。
+不传递上游完整对话，不跨节点或跨 Run 复用上下文。默认不启自主分派的子 Agent；节点内部执行过程由 Deep Agents 管理，平台仍只记录本节点消息和产物。
 
 ## 9. API 与事件
 

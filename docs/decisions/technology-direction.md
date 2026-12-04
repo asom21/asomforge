@@ -15,8 +15,9 @@
 | 平台 | Codex、DeepSeek Harness 专属适配器 | 自动发现、原生模型摘要和隔离试运行 |
 | 工具链 | pnpm、uv、Prettier、Ruff、pytest | 两端依赖由锁文件固定 |
 | 接口类型 | OpenAPI、openapi-typescript | 从后端结构生成前端资源与请求类型 |
+| 观测 | 自托管 Langfuse、LangChain 回调 | 只经 SSH 隧道访问；凭据脱敏；观测失败不影响执行 |
 
-本次环境验证使用 Node.js 26.1.0、pnpm 10.23.0、CPython 3.12.13。当前锁定 React 19.3.1、Vite 7.3.8、TypeScript 5.9.3、FastAPI 0.129.2、Pydantic 2.14.4、MCP SDK 1.30.0 和 HTTPX 0.28.1；完整依赖以 frontend/pnpm-lock.yaml 和 backend/uv.lock 为准。
+本次环境验证使用 Node.js 26.1.0、pnpm 10.23.0、CPython 3.12.13。当前锁定 React 19.3.1、Vite 7.3.8、TypeScript 5.9.3、FastAPI 0.129.2、Pydantic 2.14.4、MCP SDK 1.30.0、HTTPX 0.28.1、Deep Agents 0.7.44 和 Langfuse 4.93.0；完整依赖以 frontend/pnpm-lock.yaml 和 backend/uv.lock 为准。
 
 文件数据默认位于 doc/；docs/ 保存说明文档。配置可被未来多个 Agent 节点引用，平台配置不承载某条链路的占用状态或运行进度。同一数据根目录只允许一个后端实例协调写入，当前不做跨进程或跨机器同步。
 
@@ -39,14 +40,17 @@
 第一版不接入 Codex / DeepSeek Harness，由 AsomForge 自己执行 Agent：
 
 - 画布使用 React Flow；Workflow 保存为本地 JSON 文件。
-- 后端使用自研线性调度器推进节点；LangGraph 只放在单个 Agent 节点内部，负责工具循环、`ask_user` 暂停和上下文压缩。
+- 后端使用自研线性调度器推进节点；节点内部使用 LangChain Deep Agents 的 `create_deep_agent` 负责工具循环、Skill 渐进加载、上下文压缩和结构化输出，`ask_user` 暂停仍由平台工具触发。
+- 默认 general-purpose 子 Agent 关闭；节点内不自主分派，Skill 以只读 `/skills/` 虚拟目录按需读取。
+- Agent 内部能力优先使用 LangChain / Deep Agents 自带实现，自研代码只保留平台适配；新代码参考官方简洁风格。
 - 运行记录使用 SQLite（`doc/runs/runs.sqlite3`），LangGraph checkpointer 单独存放；不引入 MySQL 或其他线上数据库。
 - 模型协议支持 OpenAI Chat Completions、OpenAI Responses 和 Anthropic Messages；MCP 工具通过 `MultiServerMCPClient` 加载，由模型自行决定调用，不做逐次审批。
 - Run 启动时读取最新 Workflow 与资源，只记录资源 ID + revision，不保存配置快照；旧 Run 不保证完整还原。
 - 不设并发上限、不排队；等待回答的 Run 暂停且不占执行资源，没有超时。
 - 第一版不做条件分支、循环、并行汇合、定时调度、自动崩溃恢复、A2A 和长期记忆。
+- 观测采用自托管 Langfuse：节点尝试附加 LangChain 回调，会话按 Run 聚合；凭据在 SDK 侧脱敏；未配置或不可用时静默跳过，不影响执行。
 
-详见[第一版执行链路设计](../superpowers/specs/2026-12-01-v1-execution-design.md)和 [ADR 0002](./0002-v1-execution-runtime.md)。
+详见[第一版执行链路设计](../superpowers/specs/2026-12-01-v1-execution-design.md)、[ADR 0002](./0002-v1-execution-runtime.md)、[ADR 0003](./0003-deep-agents-runtime.md) 和 [ADR 0004](./0004-self-hosted-langfuse-observability.md)。
 
 ## 后续再定
 

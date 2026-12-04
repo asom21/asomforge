@@ -48,7 +48,7 @@ flowchart TB
 | `execution/` | Run/NodeRun/Attempt、SQLite 运行记录、事件和产物 | 不直接实现模型或 MCP 细节 |
 | `api/` | HTTP/SSE 入站适配器、请求与事件输出 | 不承载业务规则，不持有唯一状态 |
 | `infrastructure/` | 文件仓储与平台设置存储 | 实现配置端口，不重新定义业务概念 |
-| `runtimes/` | MCP、模型 HTTP、Codex、Harness 和 LangGraph Agent 适配器 | 将外部协议、进程、会话与模型循环映射到统一结果 |
+| `runtimes/` | MCP、模型 HTTP、Codex、Harness 和 Deep Agents Agent 适配器 | 将外部协议、进程、会话与模型循环映射到统一结果 |
 | `worker/` | 后台执行入口和生命周期协调 | 预留，后续执行阶段实现 |
 
 模块有多个文件时使用文件夹，文件按职责命名：
@@ -89,10 +89,11 @@ execution/           # 运行链路
 ├── events.py        # 事件持久化与 SSE
 └── artifacts.py     # 产物写入与契约校验
 runtimes/agent/      # 节点内 Agent 运行时
-├── graph.py         # LangGraph、工具循环、ask_user
+├── graph.py         # Deep Agents、工具循环、ask_user、Skill 挂载
+├── messages.py      # LangChain 消息 → 平台消息
+├── tracing.py       # Langfuse 回调、凭据脱敏
 ├── models.py        # 模型连接 → LangChain ChatModel
-├── mcp.py           # MCP 配置 → MultiServerMCPClient
-└── context.py       # 上下文组装与压缩
+└── mcp.py           # MCP 配置 → MultiServerMCPClient
 ```
 
 这些模块已实现基础闭环：支持线性链路、手动运行、MCP 工具、人工提问、手动重试、SQLite 运行记录和 SSE；条件/并行、调度和自动恢复仍未实现。设计见[第一版执行链路设计](../superpowers/specs/2026-12-01-v1-execution-design.md)。
