@@ -1,4 +1,4 @@
-// 展示资源筛选、分页表格，以及编辑、启停、导入和测试操作。
+// 展示资源筛选、分页表格，以及编辑、启停、导入和刷新操作。
 import { useState, type FormEvent } from 'react';
 import {
   ChevronLeft,
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import type { Kind, Resource } from '../../api/client';
 import { summary } from './catalog';
-import { Status } from './CheckPanel';
 
 export function ResourceList({
   kind,
@@ -24,7 +23,6 @@ export function ResourceList({
   deleting,
   toggling,
   onEdit,
-  onCheck,
   onDelete,
   onToggle,
   onCreate,
@@ -40,7 +38,6 @@ export function ResourceList({
   deleting: string | null;
   toggling: string[];
   onEdit: (resource: Resource) => void;
-  onCheck: (resource: Resource) => void;
   onDelete: (resource: Resource) => void;
   onToggle: (resource: Resource) => void;
   onCreate: () => void;
@@ -52,7 +49,6 @@ export function ResourceList({
   const [filter, setFilter] = useState({ query: '', enabled: 'all' });
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
-  const checkable = kind === 'mcp' || kind === 'models';
   const rows = resources.filter(
     (resource) =>
       [resource.name, resource.description, summary(resource)]
@@ -63,6 +59,10 @@ export function ResourceList({
   );
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount);
+  let emptyMessage = `还没有 ${title} 配置`;
+  if (loading) emptyMessage = '正在读取配置…';
+  else if (error) emptyMessage = '读取失败，请刷新重试';
+  else if (resources.length) emptyMessage = '没有符合条件的配置';
 
   function search(event: FormEvent) {
     event.preventDefault();
@@ -129,17 +129,10 @@ export function ResourceList({
               <th className="name-column" scope="col">
                 名称
               </th>
-              <th scope="col">
-                {kind === 'skills' ? '描述' : kind === 'prompts' ? '指令摘要' : '连接配置'}
-              </th>
+              <th scope="col">{kind === 'skills' ? '描述' : '指令摘要'}</th>
               <th className="state-column" scope="col">
                 启用状态
               </th>
-              {checkable && (
-                <th className="check-column" scope="col">
-                  最近{kind === 'models' ? '测试' : '检查'}
-                </th>
-              )}
               <th className="date-column" scope="col">
                 更新时间
               </th>
@@ -183,11 +176,6 @@ export function ResourceList({
                     </button>
                     <span className="switch-label">{resource.enabled ? '已启用' : '已停用'}</span>
                   </td>
-                  {checkable && (
-                    <td>
-                      <Status check={resource.last_check} />
-                    </td>
-                  )}
                   <td className="date-cell">
                     {resource.updated_at
                       ? new Date(resource.updated_at).toLocaleDateString('zh-CN')
@@ -202,15 +190,6 @@ export function ResourceList({
                       >
                         编辑
                       </button>
-                      {checkable && (
-                        <button
-                          className="text-button"
-                          onClick={() => onCheck(resource)}
-                          disabled={busy}
-                        >
-                          {kind === 'models' ? '测试' : '检查'}
-                        </button>
-                      )}
                       <button
                         className="text-button delete-button"
                         onClick={() => onDelete(resource)}
@@ -225,18 +204,10 @@ export function ResourceList({
             })}
             {!rows.length && (
               <tr>
-                <td colSpan={checkable ? 6 : 5}>
+                <td colSpan={5}>
                   <div className="table-empty" role="status">
                     {loading ? <LoaderCircle className="spin" size={24} /> : <Icon size={26} />}
-                    <p>
-                      {loading
-                        ? '正在读取配置…'
-                        : error
-                          ? '读取失败，请刷新重试'
-                          : resources.length
-                            ? '没有符合条件的配置'
-                            : `还没有 ${title} 配置`}
-                    </p>
+                    <p>{emptyMessage}</p>
                     {!loading &&
                       !error &&
                       (resources.length ? (

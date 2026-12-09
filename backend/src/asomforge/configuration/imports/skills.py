@@ -48,7 +48,10 @@ def skill_packages(files: dict[str, bytes], size_limit: int) -> list[tuple[dict,
             unpacked_size += len(content)
             if unpacked_size > size_limit:
                 raise ConfigurationError("Skill 文件总大小超过导入限制")
-            expanded[safe_path(name)] = content
+            relative = safe_path(name)
+            if relative in expanded:
+                raise ConfigurationError("Skill 文件包含重复路径")
+            expanded[relative] = content
     manifests = [path for path in expanded if PurePosixPath(path).name == "SKILL.md"]
     if not manifests:
         raise ConfigurationError("未找到 SKILL.md，请选择 Skill 目录、ZIP 或 SKILL.md")

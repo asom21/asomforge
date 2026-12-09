@@ -1,4 +1,4 @@
-// 统一读取资源检查、模型测试和平台试运行的服务端事件流。
+// 统一读取平台试运行等一次性任务的服务端事件流。
 export async function readEventStream<T>(
   response: Response,
   signal: AbortSignal,

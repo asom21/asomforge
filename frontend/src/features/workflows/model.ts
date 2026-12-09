@@ -15,6 +15,7 @@ export const nodeStatusLabels: Record<string, string> = {
   ready: '就绪',
   running: '执行中',
   waiting_input: '等待回答',
+  interrupted: '已中断',
   succeeded: '已完成',
   failed: '失败',
   canceled: '已取消',
@@ -24,6 +25,7 @@ const edgeStatusColors: Partial<Record<NodeRun['status'], string>> = {
   succeeded: 'var(--success)',
   failed: 'var(--danger)',
   waiting_input: 'var(--warning)',
+  interrupted: 'var(--warning)',
 };
 
 function edgeColor(status?: NodeRun['status']): string {
@@ -86,15 +88,15 @@ export function toRunEdges(workflow: Workflow, nodeRuns: NodeRun[]): FlowEdge<Fl
   });
 }
 
-export function newAgentNode(modelId: string, index: number): AgentNode {
+export function newAgentNode(index: number): AgentNode {
   return {
     id: crypto.randomUUID(),
     name: `Agent ${index + 1}`,
-    description: '',
+    platform: 'codex',
     prompt: '你负责完成当前节点的工作，并把结果整理为最终产物。',
-    model_id: modelId,
+    model: '',
     skill_ids: [],
-    mcp_ids: [],
+    permission_mode: 'approval',
     allow_questions: false,
     position: { x: 120 + index * 300, y: 140 + (index % 2) * 80 },
   };

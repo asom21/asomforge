@@ -38,11 +38,11 @@ export function Sidebar({
           >
             <item.icon size={18} />
             <span>{item.title}</span>
-            {item.key === 'tools' ? (
-              <small className="soon-label">稍后</small>
-            ) : (
-              <small>{item.key === 'platforms' ? '2' : (catalog?.counts[item.key] ?? '—')}</small>
-            )}
+            <small>
+              {item.key === 'platforms'
+                ? '2'
+                : (catalog?.counts[item.key as 'skills' | 'prompts'] ?? '—')}
+            </small>
           </button>
         ))}
       </nav>

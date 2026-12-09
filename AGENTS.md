@@ -8,36 +8,36 @@
 
 AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)、[产品与架构说明](./AsomForge-项目说明与架构设计.md) 和 [工程结构](./docs/architecture/project-structure.md)。
 
-当前已实现配置中心前后端、本地文件保存、导入、连接检查和第一版线性 Agent 执行。条件/并行链路、定时调度和自动恢复仍未实现；不要将预留目录误认为已有能力。
+当前已实现配置中心前后端、本地文件保存、Skill 与 Prompt 导入、Claude Code / Codex 平台检测试运行，以及基于两个 CLI 原生会话的线性 Workflow 执行。条件/并行链路、定时调度和自动恢复仍未实现；不要将预留目录误认为已有能力。
 
-第一阶段已确定为配置中心闭环：以本地文件保存 Skill、MCP、Prompt、大模型和运行平台配置，支持导入及适用的校验与连通性测试。Tool 保留导航与目录位置，暂不实现。后续功能逐段设计和验收，不一次性生成整个平台。
+第一阶段已确定为配置中心闭环：以本地文件保存 Skill、Prompt 与运行平台配置，支持导入及适用的校验与连通性测试。运行平台只保留 Claude Code 和 Codex 固定入口；Agent 执行交给两个 CLI。后续功能逐段设计和验收，不一次性生成整个平台。
 
 ## 产品边界
 
 - 面向个人本地运行的助手，不建设登录、注册、多用户或租户体系。
-- 配置中心包含 Skill、MCP、Tool、Prompt、大模型和运行平台分类；运行界面承载画布、节点配置与运行详情。大模型连接与 Agent 运行平台分别管理。
+- 配置中心分类为 Skill、Prompt 和运行平台；MCP、Tool 和大模型资源已删除，不再作为顶层配置类型。模型由平台适配器声明，认证由 CLI 管理。运行界面承载画布、节点配置与运行详情。
 - 用户定义 Agent 分工及画布上的协作关系，平台负责按定义执行。
 - 后续支持保存多条执行链路并并发运行，同一运行平台可以承载不同 Agent 的执行。配置资源可被多个节点引用，不将平台配置当作某条链路的运行状态或独占标记；并发调度在执行阶段设计。
-- 当前运行平台配置与可用性测试的目标范围为 Codex 和 DeepSeek Harness，具体接口与版本按适配器实际支持范围验证。
+- 运行平台只封装 Claude Code 和 Codex 两个 CLI；Claude 使用 Agent SDK，Codex 使用 `codex app-server`。具体接口与版本按适配器实际支持范围验证。
 - 不默认增加自主分派 Agent、动态创建协作节点或长期记忆系统。
 - 正常上下游交接由平台自动完成，不强制插入人工确认。
 - 不将运行历史自动等同于下一次任务的模型上下文。
 - 当前界面、后端与 Agent 执行在本地，配置中心使用本地文件，运行记录使用 SQLite；不引入用户体系或云端数据库。后续运行数据是否使用云端存储另行讨论；本地应用停止期间不执行任务。
-- 运行观测使用自托管 Langfuse，只经 SSH 隧道访问，凭据在观测侧脱敏；观测失败不改变执行结果，不将观测数据上传第三方服务。
+- 运行观测先写入 SQLite 事件；自托管 Langfuse 部署保留，按需从适配器事件转发，只经 SSH 隧道访问。观测失败不改变执行结果，不将观测数据上传第三方服务。
 - doc/ 是固定的本地数据根目录，config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
 - 关注常驻服务和并发运行的资源开销，按阶段需要引入依赖；不以减少已确认业务流程来降低实现复杂度。
-- 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；浅灰与白色为底，浅蓝强调，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Codex 与 DeepSeek Harness 固定入口。动态效果服务于选中、切换和结果反馈，并支持减少动态效果。
+- 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；浅灰与白色为底，浅蓝强调，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Claude Code 与 Codex 固定入口。动态效果服务于选中、切换和结果反馈，并支持减少动态效果。
 
 ## 模块约定
 
 - `frontend/` 使用 TypeScript，负责界面和交互；不能成为持久化运行状态的唯一来源。
 - 后端按业务模块建文件夹。一个模块有多个文件时，把契约/类型（`contracts.py`）与行为（`service.py`）分开，适配器再按生命周期拆为 `detect.py`、`smoke.py` 等；文件都放在该模块文件夹内。单文件模块不强行建目录。
-- `backend/src/asomforge/configuration/` 是配置中心模块：`resources/`、`checks/`、`models/`、`platforms/`、`imports/` 各自包含契约与用例；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
-- `api/` 只负责 HTTP/SSE 输入输出；业务规则放入 `configuration/`。`worker/` 预留后台执行入口。
-- `infrastructure/` 实现文件仓储与平台设置存储；`runtimes/` 按运行平台建文件夹（`codex/`、`harness/`、`model_http/`、`agent/`），单文件适配器保持平铺（如 `mcp.py`）。二者实现 `configuration/ports.py` 或执行模块端口约定的接口，由 `main.py` 组装注入。
-- `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`execution/` 管理 Run/NodeRun/Attempt、SQLite 运行记录、事件与产物；`runtimes/agent/` 使用 LangGraph、LangChain 和 MCP 工具执行节点。
+- `backend/src/asomforge/configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
+- `server/routes/` 只负责 HTTP/SSE 输入输出；业务规则放入 `configuration/` 或 `runner/`。
+- `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `main.py` 组装注入。
+- `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`runner/` 管理 Run/NodeRun/Attempt、AgentSession、工作区、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点。
 - 后续新增模块（新的运行平台或配置类型）沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
-- Agent 运行时优先使用 LangChain / Deep Agents 自带能力（工具循环、Skill 渐进加载、上下文压缩、结构化输出），自研代码只保留平台适配；默认关闭 general-purpose 子 Agent。
+- 平台不实现 Agent 循环、工具循环、上下文压缩或 Skill 运行时；这些能力交给 Claude Code / Codex CLI，自研代码只保留会话、事件、权限和工作区适配。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。
 - 图中的模块是逻辑职责，不要求为每个模块建立独立服务。
 
@@ -72,7 +72,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 ```text
 refactor(backend): 按模块拆分配置中心
 
-- 配置中心按 resources/checks/models/platforms/imports 分文件夹
+- 配置中心按 resources/platforms/imports 分文件夹
 - 删除旧平台资源兼容并重新生成接口类型
 - 后端文件头统一标注 @author tianjun
 ```
@@ -94,9 +94,9 @@ refactor(backend): 按模块拆分配置中心
 
 - 接口和产物契约需要运行时校验，不能只依赖 TypeScript 类型。
 - 正式产物、过程消息和执行日志分别管理。
-- 运行记录固定所用定义版本；敏感凭据保存引用，不复制进历史快照。
-- 配置校验、连接测试与实际试运行分别说明范围；测试结果关联配置版本、执行位置和时间。
-- 第一阶段的 MCP 导入支持常见 mcpServers JSON，按来源格式与连接类型校验，不假设所有客户端共享同一种配置文件规范。
+- 运行记录固定所用定义版本；CLI 认证与凭据留在各平台自己的配置目录，不复制进运行历史。
+- 配置校验、平台检测与实际试运行分别说明范围；测试结果关联配置版本、执行位置和时间。
+- Skill 只物化当前节点绑定的包，由 Claude Code 或 Codex 按原生机制渐进加载；不把 Skill 全文拼进提示词。
 - 恢复前核查旧执行和外部副作用，避免重复领取和重复操作。
 - 不承诺运行时未提供的精确断点恢复能力。
 

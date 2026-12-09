@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { MarkerType, type Connection, type Edge as FlowEdge, type Node } from '@xyflow/react';
 import { ArrowLeft, Plus, Save, Trash2, Play, Settings2, Sparkles } from 'lucide-react';
 import { api, errorMessage, type Resource } from '../../api/client';
+import { platformsApi, type PlatformSettings } from '../../api/platforms';
 import {
   runsApi,
   workflowsApi,
@@ -27,11 +28,28 @@ import {
 } from './model';
 
 type Resources = {
-  models: Resource[];
   skills: Resource[];
-  mcps: Resource[];
   prompts: Resource[];
 };
+
+function flowSnapshot(
+  name: string,
+  description: string,
+  workspacePath: string,
+  workspaceMode: Workflow['workspace_mode'],
+  nodes: Node<AgentNodeData>[],
+  edges: FlowEdge<FlowEdgeData>[],
+): string {
+  const flow = fromFlow(nodes, edges);
+  return JSON.stringify({
+    name: name.trim(),
+    description,
+    workspacePath: workspacePath.trim(),
+    workspaceMode,
+    nodes: flow.nodes,
+    edges: flow.edges,
+  });
+}
 
 export function FlowPage({
   workflow,
@@ -50,18 +68,26 @@ export function FlowPage({
 }) {
   const [nodes, setNodes] = useState<Node<AgentNodeData>[]>(() => toFlowNodes(workflow));
   const [edges, setEdges] = useState<FlowEdge<FlowEdgeData>[]>(() => toFlowEdges(workflow));
+  const [baseline, setBaseline] = useState(() =>
+    flowSnapshot(
+      workflow.name,
+      workflow.description,
+      workflow.workspace_path,
+      workflow.workspace_mode,
+      toFlowNodes(workflow),
+      toFlowEdges(workflow),
+    ),
+  );
   const [name, setName] = useState(workflow.name);
   const [description, setDescription] = useState(workflow.description);
+  const [workspacePath, setWorkspacePath] = useState(workflow.workspace_path);
+  const [workspaceMode, setWorkspaceMode] = useState(workflow.workspace_mode);
   const [revision, setRevision] = useState(workflow.revision);
   const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [resources, setResources] = useState<Resources>({
-    models: [],
-    skills: [],
-    mcps: [],
-    prompts: [],
-  });
+  const [resources, setResources] = useState<Resources>({ skills: [], prompts: [] });
+  const [platforms, setPlatforms] = useState<PlatformSettings[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
@@ -70,19 +96,18 @@ export function FlowPage({
   useEffect(() => {
     const controller = new AbortController();
     Promise.all([
-      api.list('models', controller.signal),
       api.list('skills', controller.signal),
-      api.list('mcp', controller.signal),
       api.list('prompts', controller.signal),
+      platformsApi.list(),
     ])
-      .then(([models, skills, mcps, prompts]) =>
+      .then(([skills, prompts, catalog]) => {
+        if (controller.signal.aborted) return;
         setResources({
-          models: models.filter((item) => item.enabled),
           skills: skills.filter((item) => item.enabled),
-          mcps: mcps.filter((item) => item.enabled),
-          prompts,
-        }),
-      )
+          prompts: prompts.filter((item) => item.enabled),
+        });
+        setPlatforms(catalog.platforms);
+      })
       .catch((reason) => {
         if (!controller.signal.aborted) setError(errorMessage(reason));
       });
@@ -90,11 +115,25 @@ export function FlowPage({
   }, []);
 
   useEffect(() => {
-    setNodes(toFlowNodes(workflow));
-    setEdges(toFlowEdges(workflow));
+    const nextNodes = toFlowNodes(workflow);
+    const nextEdges = toFlowEdges(workflow);
+    setNodes(nextNodes);
+    setEdges(nextEdges);
     setName(workflow.name);
     setDescription(workflow.description);
+    setWorkspacePath(workflow.workspace_path);
+    setWorkspaceMode(workflow.workspace_mode);
     setRevision(workflow.revision);
+    setBaseline(
+      flowSnapshot(
+        workflow.name,
+        workflow.description,
+        workflow.workspace_path,
+        workflow.workspace_mode,
+        nextNodes,
+        nextEdges,
+      ),
+    );
     setEditingNodeId((current) =>
       current && workflow.nodes.some((node) => node.id === current) ? current : null,
     );
@@ -109,6 +148,20 @@ export function FlowPage({
 
   const selectedNode = nodes.find((node) => node.id === editingNodeId)?.data.node;
   const selectedEdge = edges.find((edge) => edge.id === editingEdgeId);
+  const currentSnapshot = flowSnapshot(
+    name,
+    description,
+    workspacePath,
+    workspaceMode,
+    nodes,
+    edges,
+  );
+  const dirty = currentSnapshot !== baseline;
+  const saveHint = locked
+    ? '有运行中的任务，暂不能保存修改'
+    : dirty
+      ? undefined
+      : '没有需要保存的修改';
 
   function applyNode(next: AgentNode) {
     setNodes((current) =>
@@ -128,12 +181,7 @@ export function FlowPage({
 
   function addNode() {
     if (locked) return;
-    const model = resources.models[0];
-    if (!model) {
-      setError('请先在配置中心添加并启用一个大模型连接');
-      return;
-    }
-    const node = newAgentNode(model.id, nodes.length);
+    const node = newAgentNode(nodes.length);
     setNodes((current) => [
       ...current,
       {
@@ -177,12 +225,17 @@ export function FlowPage({
   }
 
   async function save(): Promise<Workflow | null> {
+    if (!dirty) return workflow;
     if (locked) {
       setError('有运行中的任务，流程定义已锁定');
       return null;
     }
     if (!name.trim()) {
       setError('请填写流程名称');
+      return null;
+    }
+    if (!workspacePath.trim()) {
+      setError('请设置项目工作区路径');
       return null;
     }
     if (!nodes.length) {
@@ -197,10 +250,13 @@ export function FlowPage({
         name: name.trim(),
         description,
         revision,
+        workspace_path: workspacePath.trim(),
+        workspace_mode: workspaceMode,
         nodes: nextNodes,
         edges: nextEdges,
       });
       setRevision(saved.revision);
+      setBaseline(currentSnapshot);
       setNotice('流程已保存');
       onSaved(saved);
       return saved;
@@ -239,7 +295,8 @@ export function FlowPage({
         <div className="flow-heading">
           <h1 className="flow-title">{name || '未命名流程'}</h1>
           <span className="flow-subtitle">
-            <Sparkles size={13} /> 线性链路 · r{revision} · {nodes.length} 个节点
+            <Sparkles size={13} /> 线性链路 · r{revision} · {nodes.length} 个节点 ·{' '}
+            {workspaceMode === 'worktree' ? 'worktree' : '共享目录'}
           </span>
         </div>
         <div className="flow-actions">
@@ -255,8 +312,8 @@ export function FlowPage({
           <button
             type="button"
             onClick={() => void save()}
-            disabled={saving || locked}
-            title={locked ? '有运行中的任务，暂不能保存修改' : undefined}
+            disabled={saving || locked || !dirty}
+            title={saveHint}
           >
             <Save size={15} />
             {saving ? '保存中…' : '保存'}
@@ -318,10 +375,9 @@ export function FlowPage({
       {selectedNode && (
         <NodeEditor
           node={selectedNode}
-          models={resources.models}
           skills={resources.skills}
-          mcps={resources.mcps}
           prompts={resources.prompts}
+          platforms={platforms}
           onApply={applyNode}
           onClose={() => setEditingNodeId(null)}
           onDelete={deleteNode}
@@ -339,9 +395,13 @@ export function FlowPage({
         <FlowSettingsDialog
           name={name}
           description={description}
-          onApply={(nextName, nextDescription) => {
+          workspacePath={workspacePath}
+          workspaceMode={workspaceMode}
+          onApply={(nextName, nextDescription, nextPath, nextMode) => {
             setName(nextName);
             setDescription(nextDescription);
+            setWorkspacePath(nextPath);
+            setWorkspaceMode(nextMode);
             setSettingsOpen(false);
           }}
           onClose={() => setSettingsOpen(false)}

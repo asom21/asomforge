@@ -1,4 +1,4 @@
-# 验证启用状态持久化、编辑兼容及凭据和 Skill 文件保留。
+# 验证启用状态持久化、编辑兼容及 Skill 文件保留。
 # @author tianjun
 import json
 
@@ -54,32 +54,16 @@ def test_legacy_configuration_defaults_to_enabled_and_toggle_survives_restart_an
     assert reopened.get(url).json()["enabled"] is False
 
 
-def test_toggle_preserves_private_credentials_and_noop_does_not_change_revision(tmp_path):
+def test_noop_toggle_does_not_change_revision(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     resource = client.post(
-        "/api/configurations/models",
-        json={
-            "name": "model",
-            "config": {
-                "base_url": "https://example.com/v1",
-                "models": [{"id": "fixture-model"}],
-                "default_model_id": "fixture-model",
-                "api_key": "controlled-private-key",
-            },
-        },
+        "/api/configurations/prompts",
+        json={"name": "prompt", "config": {"content": "hello"}},
     ).json()
-    secrets_path = tmp_path / "private/secrets.json"
-    secrets = secrets_path.read_bytes()
-    url = f"/api/configurations/models/{resource['id']}"
-    changed = client.patch(url, json={"enabled": False, "revision": resource["revision"]})
-    assert changed.status_code == 200, changed.text
-    assert changed.json()["config"] == resource["config"]
-    assert changed.json()["secret_refs"] == resource["secret_refs"]
-    assert secrets_path.read_bytes() == secrets
-    assert "controlled-private-key" not in changed.text
-    unchanged = client.patch(url, json={"enabled": False, "revision": changed.json()["revision"]})
+    url = f"/api/configurations/prompts/{resource['id']}"
+    unchanged = client.patch(url, json={"enabled": True, "revision": resource["revision"]})
     assert unchanged.status_code == 200
-    assert unchanged.json()["revision"] == changed.json()["revision"]
+    assert unchanged.json()["revision"] == resource["revision"]
 
 
 def test_skill_toggle_keeps_supporting_files_and_failed_write_keeps_old_state(

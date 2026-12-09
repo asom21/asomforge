@@ -1,4 +1,4 @@
-# 验证两个固定执行平台的本地设置、版本冲突和不可新增删除约束。
+# 验证两个固定执行平台的本地设置、模型候选、版本冲突和试运行登记。
 # @author tianjun
 import json
 
@@ -8,16 +8,17 @@ from asomforge.configuration.platforms.contracts import PlatformDetection, Platf
 from asomforge.main import create_app
 
 
-def test_platform_settings_always_exposes_two_fixed_entries(tmp_path):
+def test_platform_settings_exposes_claude_and_codex_only(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
 
     response = client.get("/api/platforms")
 
     assert response.status_code == 200
     assert [item["platform"] for item in response.json()["platforms"]] == [
+        "claude_code",
         "codex",
-        "deepseek_harness",
     ]
+    assert response.json()["platforms"][0]["models"]
     assert client.get("/api/configurations/platforms").status_code == 404
 
 
@@ -32,8 +33,7 @@ def test_platform_settings_save_and_revision_conflict(tmp_path):
             "platform": "codex",
             "revision": codex["revision"],
             "executable_path": "C:/portable/codex.exe",
-            "config_dir": "C:/profile/codex",
-            "cwd": "C:/work",
+            "default_model": "gpt-6.1-sol",
         },
     )
 
@@ -45,8 +45,7 @@ def test_platform_settings_save_and_revision_conflict(tmp_path):
         if item["platform"] == "codex"
     )
     assert reread["executable_path"] == "C:/portable/codex.exe"
-    assert reread["config_dir"] == "C:/profile/codex"
-    assert reread["cwd"] == "C:/work"
+    assert reread["default_model"] == "gpt-6.1-sol"
 
     conflict = client.put(
         "/api/platforms/codex",
@@ -66,7 +65,7 @@ def test_fixed_platform_settings_cannot_be_created_deleted_or_extended(tmp_path)
     assert client.delete("/api/platforms/codex").status_code == 405
     invalid = client.put(
         "/api/platforms/codex",
-        json={"platform": "deepseek_harness", "revision": 0, "data_dir": "C:/wrong"},
+        json={"platform": "codex", "revision": 0, "config_dir": "C:/wrong"},
     )
     assert invalid.status_code == 422
 
@@ -84,7 +83,6 @@ def test_configuration_platform_paths_are_not_resource_kinds(tmp_path):
         == 404
     )
     assert client.delete(f"/api/configurations/platforms/{missing}").status_code == 404
-    assert client.post(f"/api/configurations/platforms/{missing}/check").status_code == 404
     assert client.post("/api/imports/platforms/preview", json={"text": "{}"}).status_code == 404
 
 
@@ -102,6 +100,7 @@ def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
             version="1.2.3",
             authenticated=True,
             model="fixture-model",
+            models=["fixture-model"],
             message="detected",
         )
 
@@ -114,15 +113,16 @@ def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
             cwd="C:/temporary",
         )
 
-    monkeypatch.setattr("asomforge.runtimes.codex.detect.detect_codex", detect)
-    monkeypatch.setattr("asomforge.runtimes.codex.smoke.test_codex", run)
+    monkeypatch.setattr("asomforge.adapters.codex.detect.detect_codex", detect)
+    monkeypatch.setattr("asomforge.adapters.codex.smoke.test_codex", run)
     draft = {
         "platform": "codex",
         "revision": 0,
         "executable_path": "C:/Codex/codex.exe",
     }
     assert client.put("/api/platforms/codex", json=draft).status_code == 200
-    assert client.post("/api/platforms/codex/detect").json()["model"] == "fixture-model"
+    detected = client.post("/api/platforms/codex/detect")
+    assert detected.json()["model"] == "fixture-model"
 
     response = client.post("/api/platforms/codex/test")
     events = [
@@ -150,8 +150,8 @@ def test_detection_can_validate_an_unsaved_manual_path_without_persisting_it(tmp
             message="not executable",
         )
 
-    monkeypatch.setattr("asomforge.runtimes.codex.detect.detect_codex", detect)
-    revision = client.get("/api/platforms").json()["platforms"][0]["revision"]
+    monkeypatch.setattr("asomforge.adapters.codex.detect.detect_codex", detect)
+    revision = client.get("/api/platforms").json()["platforms"][1]["revision"]
     response = client.post(
         "/api/platforms/codex/detect",
         json={
@@ -163,4 +163,4 @@ def test_detection_can_validate_an_unsaved_manual_path_without_persisting_it(tmp
 
     assert response.status_code == 200
     assert response.json()["available"] is False
-    assert client.get("/api/platforms").json()["platforms"][0]["executable_path"] == ""
+    assert client.get("/api/platforms").json()["platforms"][1]["executable_path"] == ""

@@ -31,12 +31,16 @@ class PlatformFileRepository:
         """读取单个平台设置，缺省时返回默认值。"""
         path = self.settings_dir / f"{platform}.json"
         if not path.exists():
-            return PlatformSettings(
-                platform=platform,
-                profile="headless" if platform == "deepseek_harness" else "",
-            )
+            return PlatformSettings(platform=platform)
         try:
-            return PlatformSettings.model_validate(json.loads(path.read_text("utf-8")))
+            data = json.loads(path.read_text("utf-8"))
+            try:
+                return PlatformSettings.model_validate(data)
+            except ValueError:
+                # 旧版本保存了已删除的平台字段，只保留当前契约内的键。
+                known = {name: data[name] for name in PlatformSettings.model_fields if name in data}
+                known["last_test"] = None
+                return PlatformSettings.model_validate(known)
         except (ValueError, OSError) as error:
             raise ConfigurationError(f"{platform} 设置文件不可读，请检查本地数据目录") from error
 

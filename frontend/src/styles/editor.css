@@ -122,31 +122,6 @@ dialog::backdrop {
 .section-label .text-button {
   font-size: 12px;
 }
-.secret-options {
-  border: 1px solid var(--line);
-  border-radius: 7px;
-  padding: 13px;
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 20px;
-}
-.secret-options summary {
-  cursor: pointer;
-}
-.secret-options summary svg {
-  vertical-align: middle;
-  margin: 0 5px;
-}
-.secret-options p {
-  margin: 13px 0;
-  line-height: 1.7;
-}
-.checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-}
 .file-list {
   padding-top: 20px;
   margin-top: 20px;
@@ -287,83 +262,6 @@ dialog::backdrop {
   color: var(--danger);
   background: var(--danger-soft);
 }
-.check-dialog {
-  width: 540px;
-}
-.check-dialog .dialog-body {
-  padding-top: 31px;
-  padding-bottom: 30px;
-}
-.check-emblem {
-  background: var(--accent-soft);
-  color: var(--accent);
-  width: 65px;
-  height: 65px;
-  border-radius: 50%;
-  display: grid;
-  place-content: center;
-  margin: 0 auto 22px;
-}
-.check-emblem.passed {
-  color: var(--success);
-  background: var(--success-soft);
-}
-.check-emblem.failed {
-  color: var(--danger);
-  background: var(--danger-soft);
-}
-.check-emblem.limited {
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-.check-message {
-  text-align: center;
-  line-height: 1.8;
-  font-size: 14px;
-}
-.check-explanation {
-  text-align: center;
-  line-height: 1.8;
-  margin: 10px 0 23px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.check-meta {
-  display: grid;
-  grid-template-columns: 75px 1fr;
-  gap: 13px;
-  font-size: 12px;
-  background: var(--surface-subtle);
-  border: 1px solid var(--surface-subtle);
-  padding: 16px;
-  border-radius: 7px;
-  color: var(--muted);
-}
-.check-meta dd {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  margin: 0;
-  color: var(--secondary);
-}
-.check-meta code {
-  font-size: 12px;
-}
-.result-details {
-  font-size: 12px;
-  color: var(--muted);
-  margin-top: 15px;
-}
-.result-details summary {
-  cursor: pointer;
-}
-.result-details pre {
-  padding: 12px;
-  background: var(--surface-subtle);
-  overflow-x: auto;
-  border-radius: 5px;
-  font-size: 12px;
-  line-height: 1.8;
-}
 @media (max-width: 600px) {
   .dialog-header {
     padding: 21px 20px;
@@ -378,9 +276,6 @@ dialog::backdrop {
   }
   .dialog-footer > .muted {
     width: 100%;
-  }
-  .check-dialog .dialog-body {
-    padding-top: 25px;
   }
   .editor-dialog {
     width: 100%;

@@ -1,12 +1,11 @@
 // 渲染画布上的 Agent 节点卡片。
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
-import { Bot, CircleHelp, Wrench } from 'lucide-react';
+import { Bot, CircleHelp } from 'lucide-react';
 import { nodeStatusLabels, type AgentNodeData } from './model';
 
 export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>) {
   const { node, status, attemptCount } = data;
   const skillCount = node.skill_ids?.length ?? 0;
-  const mcpCount = node.mcp_ids?.length ?? 0;
   return (
     <div className={`agent-node ${selected ? 'selected' : ''} ${status ? `status-${status}` : ''}`}>
       <Handle type="target" position={Position.Left} className="agent-handle" />
@@ -28,12 +27,11 @@ export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>
               <CircleHelp size={12} /> 会提问
             </span>
           )}
+          <span className="node-chip">{node.platform === 'claude_code' ? 'Claude' : 'Codex'}</span>
+          <span className="node-chip">
+            {node.permission_mode === 'full_auto' ? '全自动' : '需确认'}
+          </span>
           {skillCount > 0 && <span className="node-chip">{skillCount} Skill</span>}
-          {mcpCount > 0 && (
-            <span className="node-chip">
-              <Wrench size={12} /> {mcpCount} MCP
-            </span>
-          )}
         </div>
       </div>
       <Handle type="source" position={Position.Right} className="agent-handle" />

@@ -1,5 +1,5 @@
-// 调用 Workflow、Run、产物和运行事件接口。
-import { request, responseError } from './client';
+// 调用 Workflow、Run、运行时请求、产物和运行事件接口。
+import { jsonRequest, request, responseError } from './client';
 import type { components } from './schema';
 
 export type Workflow = components['schemas']['Workflow'];
@@ -11,6 +11,8 @@ export type RunSummary = components['schemas']['RunSummary'];
 export type RunDetail = components['schemas']['RunDetail'];
 export type NodeRun = components['schemas']['NodeRun'];
 export type Attempt = components['schemas']['Attempt'];
+export type RuntimeRequest = components['schemas']['RuntimeRequest'];
+export type AnswerRequest = components['schemas']['AnswerRequest'];
 export interface RunEvent {
   seq: number;
   run_id: string;
@@ -28,9 +30,9 @@ const workflowPath = (id?: string) => `/api/workflows${id ? `/${id}` : ''}`;
 
 export const workflowsApi = {
   list: (signal?: AbortSignal) => request<Workflow[]>('/api/workflows', { signal }),
-  create: (draft: WorkflowDraft) => request<Workflow>(workflowPath(), json(draft)),
+  create: (draft: WorkflowDraft) => request<Workflow>(workflowPath(), jsonRequest(draft)),
   update: (id: string, draft: WorkflowDraft) =>
-    request<Workflow>(workflowPath(id), json(draft, 'PUT')),
+    request<Workflow>(workflowPath(id), jsonRequest(draft, 'PUT')),
   remove: (id: string) => request<void>(workflowPath(id), { method: 'DELETE' }),
 };
 
@@ -41,11 +43,12 @@ export const runsApi = {
       { signal },
     ),
   start: (workflowId: string, input: string, title?: string) =>
-    request<Run>(`/api/workflows/${workflowId}/runs`, json({ input, title })),
+    request<Run>(`/api/workflows/${workflowId}/runs`, jsonRequest({ input, title })),
   detail: (runId: string, signal?: AbortSignal) =>
     request<RunDetail>(`/api/runs/${runId}`, { signal }),
-  answer: (runId: string, nodeRunId: string, answer: string) =>
-    request<void>(`/api/runs/${runId}/nodes/${nodeRunId}/answer`, json({ answer })),
+  answer: (runId: string, answer: AnswerRequest) =>
+    request<RuntimeRequest>(`/api/runs/${runId}/answer`, jsonRequest(answer)),
+  resume: (runId: string) => request<void>(`/api/runs/${runId}/resume`, { method: 'POST' }),
   cancel: (runId: string) => request<void>(`/api/runs/${runId}/cancel`, { method: 'POST' }),
   retry: (runId: string, nodeRunId: string) =>
     request<void>(`/api/runs/${runId}/nodes/${nodeRunId}/retry`, { method: 'POST' }),
@@ -55,12 +58,6 @@ export const runsApi = {
     return response.text();
   },
 };
-
-const json = (body: unknown, method = 'POST'): RequestInit => ({
-  method,
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-});
 
 export async function streamRunEvents(
   runId: string,

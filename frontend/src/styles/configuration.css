@@ -83,11 +83,6 @@
   color: var(--muted);
   font-weight: 400;
 }
-.soon-label {
-  border: 1px solid var(--line);
-  border-radius: 3px;
-  padding: 0 4px;
-}
 .sidebar-bottom {
   margin-top: auto;
   padding: 24px 10px 0;
@@ -259,9 +254,6 @@
 .state-column {
   width: 135px;
 }
-.check-column {
-  width: 122px;
-}
 .date-column {
   width: 120px;
 }
@@ -421,33 +413,6 @@
 .table-pagination .icon-button {
   min-height: 30px;
   padding: 4px;
-}
-.count-badge {
-  padding: 2px 7px;
-  border-radius: 4px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  font-size: 11px;
-}
-.tool-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: 14px;
-  min-height: 320px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--muted);
-  text-align: center;
-}
-.tool-placeholder h2 {
-  font-size: 16px;
-  color: var(--secondary);
-}
-.tool-placeholder p {
-  font-size: 13px;
 }
 ::selection {
   color: var(--text);

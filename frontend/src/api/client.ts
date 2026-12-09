@@ -1,14 +1,11 @@
-// 统一调用配置接口、处理错误并读取检查事件流。
+// 统一调用配置接口、处理错误并读取平台试运行事件流。
 import type { components } from './schema';
-import { readEventStream } from './events';
 
 export type Resource = components['schemas']['Resource'];
 export type Draft = components['schemas']['Draft'];
 export type Kind = Resource['kind'];
-export type Category = Kind | 'tools' | 'platforms';
+export type Category = Kind | 'platforms';
 export type Catalog = components['schemas']['Catalog'];
-export type CheckReport = components['schemas']['CheckResult'];
-export type CheckResult = CheckReport | components['schemas']['CheckRunningEvent'];
 export type ImportPreview = components['schemas']['ImportPreview'];
 export type ImportResults = components['schemas']['ImportResults'];
 
@@ -38,7 +35,7 @@ export async function request<T>(url: string, options: RequestInit = {}): Promis
   return response.status === 204 ? (undefined as T) : response.json();
 }
 
-const json = (body: unknown, method = 'POST'): RequestInit => ({
+export const jsonRequest = (body: unknown, method = 'POST'): RequestInit => ({
   method,
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
@@ -49,11 +46,11 @@ export const api = {
   catalog: () => request<Catalog>('/api/catalog'),
   list: (kind: Kind, signal?: AbortSignal) => request<Resource[]>(path(kind), { signal }),
   save: (kind: Kind, draft: Draft, id?: string) =>
-    request<Resource>(path(kind, id), json(draft, id ? 'PUT' : 'POST')),
+    request<Resource>(path(kind, id), jsonRequest(draft, id ? 'PUT' : 'POST')),
   setEnabled: (resource: Resource, enabled: boolean) =>
     request<Resource>(
       path(resource.kind, resource.id),
-      json(
+      jsonRequest(
         {
           enabled,
           revision: resource.revision,
@@ -71,16 +68,8 @@ export const api = {
   ) =>
     request<T>(
       `/api/imports/${kind}/${action}`,
-      body instanceof FormData ? { method: 'POST', body } : json(body),
+      body instanceof FormData ? { method: 'POST', body } : jsonRequest(body),
     ),
-  async check(resource: Resource, signal: AbortSignal, onEvent: (value: CheckResult) => void) {
-    const response = await fetch(`${path(resource.kind, resource.id)}/check`, {
-      method: 'POST',
-      signal,
-    });
-    if (!response.ok) throw await responseError(response);
-    await readEventStream(response, signal, onEvent, (event) => event.status !== 'running');
-  },
 };
 
 export const errorMessage = (error: unknown) =>

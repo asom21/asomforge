@@ -87,10 +87,6 @@
   font-weight: 500;
   overflow-wrap: anywhere;
 }
-.platform-model-summary code {
-  margin-left: auto;
-  font-size: 11px;
-}
 .platform-test-result {
   display: flex;
   align-items: flex-start;

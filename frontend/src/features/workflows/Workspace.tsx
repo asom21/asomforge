@@ -7,7 +7,7 @@ import {
   Sparkles,
   Workflow as WorkflowIcon,
 } from 'lucide-react';
-import { api, errorMessage } from '../../api/client';
+import { errorMessage } from '../../api/client';
 import {
   runsApi,
   workflowsApi,
@@ -79,17 +79,15 @@ export function Workspace({ onOpenConfiguration }: { onOpenConfiguration: () => 
     : false;
 
   async function createFlow() {
+    const workspace = window.prompt('项目工作区路径（本地目录绝对路径）');
+    if (!workspace?.trim()) return;
     try {
-      const models = await api.list('models');
-      if (!models.length) {
-        setError('请先在配置中心添加并启用一个大模型连接');
-        return;
-      }
-      const node = newAgentNode(models[0].id, 0);
       const flow = await workflowsApi.create({
         name: '未命名流程',
         description: '',
-        nodes: [node],
+        workspace_path: workspace.trim(),
+        workspace_mode: 'worktree',
+        nodes: [newAgentNode(0)],
         edges: [],
       });
       setWorkflows((current) => [flow, ...current]);

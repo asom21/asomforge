@@ -1,6 +1,6 @@
-// 展示当前待回答提问，提交回答并继续节点执行。
+// 展示 CLI 会话的提问或权限请求，提交回答后继续同一会话。
 import { useState, type FormEvent } from 'react';
-import { CircleAlert, History, Send, X } from 'lucide-react';
+import { CircleAlert, History, Send, ShieldQuestion, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { runsApi, type RunDetail } from '../../api/workflows';
 import { Modal } from '../../components/Modal';
@@ -17,23 +17,57 @@ export function AnswerDialog({
   onAnswered: () => Promise<void>;
   onOpenHistory: (nodeRunId: string) => void;
 }) {
+  const [selected, setSelected] = useState<string[]>([]);
   const [answer, setAnswer] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const pending = detail.pending_question;
-  if (!pending) return null;
-  const node = detail.nodes.find((item) => item.id === pending.node_run_id);
+  const request = detail.pending_request;
+  if (!request) return null;
+  const requestId = request.request_id;
+  const allowCustom = request.allow_custom;
+  const options = request.options ?? [];
+  const node = detail.nodes.find((item) => item.id === request.node_run_id);
   const recent = detail.messages
-    .filter((message) => message.node_run_id === pending.node_run_id)
+    .filter((message) => message.node_run_id === request.node_run_id)
     .slice(-4);
+  const permission = request.kind === 'permission';
+  const canSubmit = permission
+    ? selected.length > 0
+    : selected.length > 0 || (request.allow_custom && answer.trim().length > 0);
+
+  function pick(option: { id: string; label: string; description?: string }) {
+    setSelected((current) => {
+      if (request?.multiple) {
+        return current.includes(option.id)
+          ? current.filter((value) => value !== option.id)
+          : [...current, option.id];
+      }
+      return [option.id];
+    });
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pending || !answer.trim()) return;
+    if (!canSubmit) return;
     setBusy(true);
     setError('');
     try {
-      await runsApi.answer(detail.run.id, pending.node_run_id, answer.trim());
+      if (permission) {
+        await runsApi.answer(detail.run.id, {
+          request_id: requestId,
+          text: '',
+          action: selected[0] as 'allow' | 'deny' | 'allow_for_session',
+        });
+      } else {
+        const labels = options
+          .filter((option) => selected.includes(option.id))
+          .map((option) => option.label);
+        await runsApi.answer(detail.run.id, {
+          request_id: requestId,
+          answers: labels,
+          text: allowCustom ? answer.trim() : '',
+        });
+      }
       await onAnswered();
       onClose();
     } catch (reason) {
@@ -43,7 +77,11 @@ export function AnswerDialog({
   }
 
   return (
-    <Modal onClose={onClose} label="回答 Agent 提问" className="workspace-dialog answer-dialog">
+    <Modal
+      onClose={onClose}
+      label={permission ? '处理权限请求' : '回答 Agent 提问'}
+      className="workspace-dialog answer-dialog"
+    >
       <form onSubmit={(event) => void submit(event)}>
         <header className="dialog-header">
           <div className="answer-title">
@@ -51,8 +89,10 @@ export function AnswerDialog({
               !
             </span>
             <div>
-              <p className="muted">{node?.name ?? 'Agent'} / 等待回答</p>
-              <h2>Agent 需要补充信息</h2>
+              <p className="muted">
+                {node?.name ?? 'Agent'} / {permission ? '等待授权' : '等待回答'}
+              </p>
+              <h2>{permission ? 'CLI 请求使用工具' : 'Agent 需要补充信息'}</h2>
             </div>
           </div>
           <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
@@ -61,9 +101,24 @@ export function AnswerDialog({
         </header>
         <div className="dialog-body answer-body">
           <div className="answer-question">
-            <CircleAlert size={17} />
-            <p>{pending.question}</p>
+            {permission ? <ShieldQuestion size={17} /> : <CircleAlert size={17} />}
+            <p>{request.prompt}</p>
           </div>
+          {!!options.length && (
+            <div className="answer-options" role="group" aria-label="可选项">
+              {options.map((option) => (
+                <button
+                  key={option.id}
+                  type="button"
+                  className={`answer-option ${selected.includes(option.id) ? 'selected' : ''}`}
+                  onClick={() => pick(option)}
+                >
+                  <strong>{option.label}</strong>
+                  {option.description && <small>{option.description}</small>}
+                </button>
+              ))}
+            </div>
+          )}
           {!!recent.length && (
             <details className="answer-context">
               <summary>查看最近上下文</summary>
@@ -74,16 +129,18 @@ export function AnswerDialog({
               </div>
             </details>
           )}
-          <label className="wf-field">
-            <span>你的回答</span>
-            <textarea
-              rows={5}
-              autoFocus
-              value={answer}
-              onChange={(event) => setAnswer(event.target.value)}
-              placeholder="回答后，当前节点会从原来的会话继续执行"
-            />
-          </label>
+          {!permission && request.allow_custom && (
+            <label className="wf-field">
+              <span>补充回答</span>
+              <textarea
+                rows={4}
+                autoFocus
+                value={answer}
+                onChange={(event) => setAnswer(event.target.value)}
+                placeholder="也可以直接输入自定义回答"
+              />
+            </label>
+          )}
           {error && (
             <div className="error-box" role="alert">
               {error}
@@ -91,12 +148,12 @@ export function AnswerDialog({
           )}
         </div>
         <footer className="dialog-footer">
-          <span className="muted">提交后节点从原会话继续</span>
+          <span className="muted">提交后 CLI 会话继续执行</span>
           <div>
             <button
               type="button"
               className="text-button"
-              onClick={() => onOpenHistory(pending.node_run_id)}
+              onClick={() => onOpenHistory(request.node_run_id)}
             >
               <History size={14} />
               历史记录
@@ -104,9 +161,9 @@ export function AnswerDialog({
             <button type="button" onClick={onClose} disabled={busy}>
               取消
             </button>
-            <button type="submit" className="primary" disabled={busy || !answer.trim()}>
+            <button type="submit" className="primary" disabled={busy || !canSubmit}>
               <Send size={15} />
-              {busy ? '提交中…' : '提交回答'}
+              {busy ? '提交中…' : permission ? '提交授权' : '提交回答'}
             </button>
           </div>
         </footer>

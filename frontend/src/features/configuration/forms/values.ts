@@ -1,83 +1,32 @@
 // 在配置资源、表单值与保存请求之间转换数据。
 import type { Draft, Kind, Resource } from '../../../api/client';
 
-export type FormKind = Extract<Kind, 'skills' | 'mcp' | 'prompts'>;
+export type FormKind = Extract<Kind, 'skills' | 'prompts'>;
 
 export interface Values {
   name: string;
   description: string;
   content: string;
-  command: string;
-  args: string;
-  env: string;
-  headers: string;
-  transport: string;
-  url: string;
-  cwd: string;
 }
 
-export function initialValues(
-  kind: FormKind,
-  resource?: Pick<Resource, 'name' | 'description' | 'config'>,
-): Values {
-  const c = resource?.config || {};
-  const text = (key: string, fallback = '') =>
-    typeof c[key] === 'string' ? (c[key] as string) : fallback;
+export function initialValues(kind: FormKind, resource?: Resource): Values {
+  const content = resource?.config?.content;
+  const fallback =
+    kind === 'skills'
+      ? '---\nname: my-skill\ndescription: 描述这个 Skill 的用途\n---\n\n# 使用说明\n'
+      : '';
   return {
     name: resource?.name || '',
     description: resource?.description || '',
-    content: text(
-      'content',
-      kind === 'skills'
-        ? '---\nname: my-skill\ndescription: 描述这个 Skill 的用途\n---\n\n# 使用说明\n'
-        : '',
-    ),
-    command: text('command'),
-    args: JSON.stringify(c.args || [], null, 2),
-    env: JSON.stringify(c.env || {}, null, 2),
-    headers: JSON.stringify(c.headers || {}, null, 2),
-    transport: text('type', 'stdio'),
-    url: text('url'),
-    cwd: text('cwd'),
+    content: typeof content === 'string' ? content : fallback,
   };
 }
 
-function parse(text: string, label: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    throw new Error(`${label}的 JSON 格式不正确`);
-  }
-}
-
-export function configFromValues(kind: FormKind, v: Values): Record<string, unknown> {
-  if (kind !== 'mcp') return { content: v.content };
-  return v.transport === 'stdio'
-    ? {
-        type: v.transport,
-        command: v.command,
-        args: parse(v.args, '参数'),
-        env: parse(v.env, '环境变量'),
-        cwd: v.cwd || null,
-      }
-    : { type: v.transport, url: v.url, headers: parse(v.headers, '请求头') };
-}
-
-export function makeDraft(
-  kind: FormKind,
-  values: Values,
-  resource?: Resource,
-  clear: string[] = [],
-  json?: string,
-): Draft {
+export function makeDraft(values: Values, resource?: Resource): Draft {
   return {
     name: values.name,
     description: values.description,
-    config:
-      json === undefined
-        ? configFromValues(kind, values)
-        : (parse(json, 'MCP 配置') as Draft['config']),
+    config: { content: values.content },
     revision: resource?.revision,
-    clear_secrets: clear,
   };
 }

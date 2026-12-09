@@ -1,25 +1,25 @@
-// 在弹窗中编辑 Agent 节点的 Prompt、模型、Skill、MCP 和提问策略。
+// 在弹窗中编辑 Agent 节点的平台、模型、权限、Prompt、Skill 和提问策略。
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import type { Resource } from '../../api/client';
+import type { PlatformSettings } from '../../api/platforms';
 import type { AgentNode } from '../../api/workflows';
 import { Modal } from '../../components/Modal';
+import { platformNames } from '../configuration/catalog';
 
 export function NodeEditor({
   node,
-  models,
   skills,
-  mcps,
   prompts,
+  platforms,
   onApply,
   onClose,
   onDelete,
 }: {
   node: AgentNode;
-  models: Resource[];
   skills: Resource[];
-  mcps: Resource[];
   prompts: Resource[];
+  platforms: PlatformSettings[];
   onApply: (node: AgentNode) => void;
   onClose: () => void;
   onDelete: () => void;
@@ -31,10 +31,12 @@ export function NodeEditor({
   }, [node]);
 
   const update = (patch: Partial<AgentNode>) => setDraft({ ...draft, ...patch });
-  const toggle = (key: 'skill_ids' | 'mcp_ids', id: string) => {
-    const current = draft[key] ?? [];
+  const models = platforms.find((item) => item.platform === draft.platform)?.models ?? [];
+  const listId = `node-models-${draft.id}`;
+  const toggleSkill = (id: string) => {
+    const current = draft.skill_ids ?? [];
     update({
-      [key]: current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
+      skill_ids: current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     });
   };
 
@@ -77,18 +79,56 @@ export function NodeEditor({
               />
             </label>
             <label className="wf-field">
-              <span>模型连接</span>
+              <span>运行平台</span>
               <select
-                value={draft.model_id}
-                onChange={(event) => update({ model_id: event.target.value })}
+                value={draft.platform}
+                onChange={(event) =>
+                  update({ platform: event.target.value as AgentNode['platform'] })
+                }
               >
-                {models.map((model) => (
-                  <option key={model.id} value={model.id}>
-                    {model.name}
+                {platforms.map((item) => (
+                  <option key={item.platform} value={item.platform}>
+                    {platformNames[item.platform]}
                   </option>
                 ))}
               </select>
             </label>
+          </div>
+          <div className="dialog-columns">
+            <label className="wf-field">
+              <span>模型</span>
+              <input
+                value={draft.model ?? ''}
+                list={listId}
+                onChange={(event) => update({ model: event.target.value })}
+                placeholder="留空使用平台默认模型"
+                spellCheck={false}
+              />
+              <datalist id={listId}>
+                {models.map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
+            </label>
+            <div className="wf-field">
+              <span>权限模式</span>
+              <div className="segmented" role="group" aria-label="权限模式">
+                <button
+                  type="button"
+                  className={draft.permission_mode === 'approval' ? 'selected' : ''}
+                  onClick={() => update({ permission_mode: 'approval' })}
+                >
+                  逐次确认
+                </button>
+                <button
+                  type="button"
+                  className={draft.permission_mode === 'full_auto' ? 'selected' : ''}
+                  onClick={() => update({ permission_mode: 'full_auto' })}
+                >
+                  全自动
+                </button>
+              </div>
+            </div>
           </div>
           <label className="wf-field">
             <span>从 Prompt 快速复制</span>
@@ -119,7 +159,7 @@ export function NodeEditor({
           <label className="wf-toggle-row">
             <span>
               <strong>允许向用户提问</strong>
-              <small>开启后模型可以使用 ask_user 暂停等待回答</small>
+              <small>开启后 CLI 原生提问会暂停节点，等待界面回答</small>
             </span>
             <input
               type="checkbox"
@@ -127,58 +167,31 @@ export function NodeEditor({
               onChange={(event) => update({ allow_questions: event.target.checked })}
             />
           </label>
-          <div className="picker-grid">
-            <section className="picker-block">
-              <div className="wf-section-label">
-                <h3>Skill</h3>
-                <span>{draft.skill_ids?.length ?? 0} 个</span>
+          <section className="picker-block">
+            <div className="wf-section-label">
+              <h3>Skill</h3>
+              <span>{draft.skill_ids?.length ?? 0} 个</span>
+            </div>
+            {skills.length ? (
+              <div className="picker-list">
+                {skills.map((skill) => (
+                  <label key={skill.id} className="picker-item">
+                    <input
+                      type="checkbox"
+                      checked={(draft.skill_ids ?? []).includes(skill.id)}
+                      onChange={() => toggleSkill(skill.id)}
+                    />
+                    <span>
+                      <strong>{skill.name}</strong>
+                      <small>{skill.description || '未填写说明'}</small>
+                    </span>
+                  </label>
+                ))}
               </div>
-              {skills.length ? (
-                <div className="picker-list">
-                  {skills.map((skill) => (
-                    <label key={skill.id} className="picker-item">
-                      <input
-                        type="checkbox"
-                        checked={(draft.skill_ids ?? []).includes(skill.id)}
-                        onChange={() => toggle('skill_ids', skill.id)}
-                      />
-                      <span>
-                        <strong>{skill.name}</strong>
-                        <small>{skill.description || '未填写说明'}</small>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">还没有可用的 Skill。</p>
-              )}
-            </section>
-            <section className="picker-block">
-              <div className="wf-section-label">
-                <h3>MCP</h3>
-                <span>{draft.mcp_ids?.length ?? 0} 个</span>
-              </div>
-              {mcps.length ? (
-                <div className="picker-list">
-                  {mcps.map((mcp) => (
-                    <label key={mcp.id} className="picker-item">
-                      <input
-                        type="checkbox"
-                        checked={(draft.mcp_ids ?? []).includes(mcp.id)}
-                        onChange={() => toggle('mcp_ids', mcp.id)}
-                      />
-                      <span>
-                        <strong>{mcp.name}</strong>
-                        <small>{mcp.description || '未填写说明'}</small>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">还没有可用的 MCP 配置。</p>
-              )}
-            </section>
-          </div>
+            ) : (
+              <p className="muted">还没有可用的 Skill。</p>
+            )}
+          </section>
         </div>
         <footer className="dialog-footer">
           <span className="muted">修改先应用到画布，保存流程后才持久化</span>

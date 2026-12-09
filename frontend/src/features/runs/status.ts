@@ -4,6 +4,7 @@ import { nodeStatusLabels } from '../workflows/model';
 const runStatusLabels: Record<string, string> = {
   running: '执行中',
   waiting_input: '等待回答',
+  interrupted: '已中断',
   succeeded: '已完成',
   failed: '失败',
   canceled: '已取消',

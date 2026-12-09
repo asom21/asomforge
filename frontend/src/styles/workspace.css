@@ -160,6 +160,9 @@
 .run-dot.failed {
   background: var(--danger);
 }
+.run-dot.interrupted {
+  background: var(--warning);
+}
 .sidebar-empty {
   padding: 12px 10px;
   color: var(--muted);
@@ -367,8 +370,7 @@
   align-items: center;
   gap: 6px;
 }
-.dialog-columns,
-.picker-grid {
+.dialog-columns {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
@@ -658,7 +660,8 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.status-pill.waiting_input {
+.status-pill.waiting_input,
+.status-pill.interrupted {
   border-color: var(--accent-line);
   background: var(--warning-soft);
   color: var(--warning);
@@ -698,7 +701,8 @@
   background: var(--accent);
   box-shadow: 0 0 0 3px var(--focus);
 }
-.node-status-dot.waiting_input {
+.node-status-dot.waiting_input,
+.node-status-dot.interrupted {
   background: var(--warning);
 }
 .node-status-dot.succeeded {
@@ -1039,7 +1043,8 @@
 .agent-node.status-failed {
   border-color: var(--danger);
 }
-.agent-node.status-waiting_input {
+.agent-node.status-waiting_input,
+.agent-node.status-interrupted {
   border-color: var(--warning);
 }
 .agent-node.status-succeeded .agent-node-icon {
@@ -1050,7 +1055,8 @@
   color: var(--danger);
   background: var(--danger-soft);
 }
-.agent-node.status-waiting_input .agent-node-icon {
+.agent-node.status-waiting_input .agent-node-icon,
+.agent-node.status-interrupted .agent-node-icon {
   color: var(--warning);
   background: var(--warning-soft);
 }
@@ -1069,7 +1075,8 @@
   background: var(--danger-soft);
   color: var(--danger);
 }
-.node-status-chip.waiting_input {
+.node-status-chip.waiting_input,
+.node-status-chip.interrupted {
   border-color: var(--accent-line);
   background: var(--warning-soft);
   color: var(--warning);
@@ -1103,8 +1110,7 @@
   .settings-dialog {
     width: calc(100vw - 24px);
   }
-  .dialog-columns,
-  .picker-grid {
+  .dialog-columns {
     grid-template-columns: 1fr;
   }
 }
@@ -1114,4 +1120,33 @@
     transition: none;
     transform: none;
   }
+}
+
+.answer-options {
+  display: grid;
+  gap: 8px;
+}
+
+.answer-option {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.answer-option:hover {
+  border-color: var(--accent);
+}
+
+.answer-option.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.answer-option small {
+  color: var(--text-muted);
 }

@@ -11,6 +11,7 @@
 
 ## 工程与技术
 
+- [系统全景架构（最终形态）](./architecture/final-architecture.html)：五层架构全景，含 PNG 版本。
 - [工程结构与模块边界](./architecture/project-structure.md)
 - [本地数据目录与保存约定](../doc/README.md)
 - [技术路线与待确认项](./decisions/technology-direction.md)

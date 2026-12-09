@@ -1,4 +1,4 @@
-// 组织配置分类、表格操作以及资源编辑和测试弹窗。
+// 组织配置分类、表格操作以及资源编辑和导入弹窗。
 import { useEffect, useState } from 'react';
 import { ChevronRight, ShieldCheck, SlidersHorizontal } from 'lucide-react';
 import {
@@ -10,19 +10,15 @@ import {
   type Resource,
 } from '../api/client';
 import { categories } from '../features/configuration/catalog';
-import { CheckPanel } from '../features/configuration/CheckPanel';
 import { ImportDialog } from '../features/configuration/ImportDialog';
 import { ResourceEditor } from '../features/configuration/ResourceEditor';
-import type { FormKind } from '../features/configuration/forms/values';
 import { ResourceList } from '../features/configuration/ResourceList';
-import { ModelConnectionEditor } from '../features/configuration/models/ModelConnectionEditor';
-import { ModelCheckDialog } from '../features/configuration/models/ModelCheckDialog';
 import { PlatformWorkspace } from '../features/configuration/platforms/PlatformWorkspace';
 import { Sidebar } from './Sidebar';
 import { ThemeToggle } from './ThemeToggle';
 
 export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
-  const [category, setCategory] = useState<Category>('mcp');
+  const [category, setCategory] = useState<Category>('skills');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [resources, setResources] = useState<Resource[]>([]);
   const [error, setError] = useState('');
@@ -30,7 +26,6 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
   const [loading, setLoading] = useState(true);
   const [revision, refresh] = useState(0);
   const [editor, setEditor] = useState<Resource | 'new' | null>(null);
-  const [checking, setChecking] = useState<Resource | null>(null);
   const [importing, setImporting] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string[]>([]);
@@ -43,9 +38,7 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
     setError('');
     Promise.all([
       api.catalog(),
-      category === 'tools' || category === 'platforms'
-        ? Promise.resolve([])
-        : api.list(category, controller.signal),
+      category === 'platforms' ? Promise.resolve([]) : api.list(category, controller.signal),
     ])
       .then(([nextCatalog, rows]) => {
         if (controller.signal.aborted) return;
@@ -70,7 +63,7 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
   const update = () => refresh((value) => value + 1);
 
   async function remove(resource: Resource) {
-    if (!window.confirm(`删除“${resource.name}”？本机保存的配置与对应私密值会一并移除。`)) return;
+    if (!window.confirm(`删除“${resource.name}”？本机保存的配置会一并移除。`)) return;
     setDeleting(resource.id);
     try {
       await api.delete(resource);
@@ -100,7 +93,6 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
     setCategory(next);
     setResources([]);
     setEditor(null);
-    setChecking(null);
     setImporting(false);
   }
 
@@ -141,13 +133,7 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
               </button>
             </div>
           )}
-          {category === 'tools' ? (
-            <section className="tool-placeholder">
-              <Icon size={30} />
-              <h2>Tool 暂未开放</h2>
-              <p>当前阶段先完成其他配置；Tool 目录已预留。</p>
-            </section>
-          ) : category === 'platforms' ? (
+          {category === 'platforms' ? (
             <PlatformWorkspace onChanged={update} />
           ) : (
             <ResourceList
@@ -161,7 +147,6 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
               deleting={deleting}
               toggling={toggling}
               onEdit={setEditor}
-              onCheck={setChecking}
               onDelete={(resource) => void remove(resource)}
               onToggle={(resource) => void toggleEnabled(resource)}
               onCreate={() => setEditor('new')}
@@ -177,31 +162,14 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
           {notice}
         </div>
       )}
-      {editor &&
-        (category === 'models' ? (
-          <ModelConnectionEditor
-            resource={editor === 'new' ? undefined : editor}
-            onClose={() => setEditor(null)}
-            onSaved={saved}
-          />
-        ) : (
-          <ResourceEditor
-            kind={category as FormKind}
-            resource={editor === 'new' ? undefined : editor}
-            onClose={() => setEditor(null)}
-            onSaved={saved}
-          />
-        ))}
-      {checking &&
-        (checking.kind === 'models' ? (
-          <ModelCheckDialog
-            resource={checking}
-            onClose={() => setChecking(null)}
-            onUpdated={update}
-          />
-        ) : (
-          <CheckPanel resource={checking} onClose={() => setChecking(null)} onUpdated={update} />
-        ))}
+      {editor && (
+        <ResourceEditor
+          kind={category as Kind}
+          resource={editor === 'new' ? undefined : editor}
+          onClose={() => setEditor(null)}
+          onSaved={saved}
+        />
+      )}
       {importing && (
         <ImportDialog
           kind={category as Kind}

@@ -1,4 +1,4 @@
-// 编辑单个平台的本机路径，检测安装并执行可取消的真实试运行。
+// 编辑单个平台的本机路径与默认模型，检测安装并执行可取消的真实试运行。
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
@@ -27,15 +27,12 @@ function draftFrom(saved: PlatformSettings, detected?: PlatformDetection): Platf
     platform: saved.platform,
     revision: saved.revision,
     executable_path: saved.executable_path || detected?.executable_path || '',
-    config_dir: saved.platform === 'codex' ? saved.config_dir || detected?.config_dir || '' : '',
-    data_dir:
-      saved.platform === 'deepseek_harness' ? saved.data_dir || detected?.data_dir || '' : '',
-    cwd: saved.cwd,
+    default_model: saved.default_model,
   };
 }
 
-function pathsSignature(draft: PlatformSettingsUpdate): string {
-  return JSON.stringify([draft.executable_path, draft.config_dir, draft.data_dir, draft.cwd]);
+function draftSignature(draft: PlatformSettingsUpdate): string {
+  return JSON.stringify([draft.executable_path, draft.default_model]);
 }
 
 export function PlatformEditor({
@@ -51,20 +48,22 @@ export function PlatformEditor({
 }) {
   const [saved, setSaved] = useState(settings);
   const [draft, setDraft] = useState(() => draftFrom(settings, detection));
+  const [baseline, setBaseline] = useState(() => draftSignature(draftFrom(settings, detection)));
   const [detected, setDetected] = useState(detection);
-  const [detectionDraft, setDetectionDraft] = useState(() => pathsSignature(draft));
+  const [detectionDraft, setDetectionDraft] = useState(() => draftSignature(draft));
   const [event, setEvent] = useState<PlatformEvent | null>(null);
   const [saving, setSaving] = useState(false);
   const [detecting, setDetecting] = useState(false);
   const [error, setError] = useState('');
   const controller = useRef<AbortController | null>(null);
   const detectionRequest = useRef<AbortController | null>(null);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(draftFrom(saved));
-  const pathsChanged = pathsSignature(draft) !== detectionDraft;
+  const dirty = draftSignature(draft) !== baseline;
+  const pathChanged = draftSignature(draft) !== detectionDraft;
   const running = event?.status === 'running';
-  const result = event && event.status !== 'running' ? event : saved.last_test;
+  const result = running ? null : (event ?? saved.last_test);
   const platform = settings.platform;
   const name = platformNames[platform];
+  const listId = `models-${platform}`;
 
   useEffect(
     () => () => {
@@ -84,7 +83,7 @@ export function PlatformEditor({
   function close() {
     if (!saving && (!dirty || window.confirm('放弃未保存的修改？'))) onClose();
   }
-  function updateField(key: 'executable_path' | 'config_dir' | 'data_dir' | 'cwd', value: string) {
+  function updateField(key: 'executable_path' | 'default_model', value: string) {
     setDraft((current) => ({ ...current, [key]: value }));
     setEvent(null);
   }
@@ -94,10 +93,12 @@ export function PlatformEditor({
     setError('');
     try {
       const next = await platformsApi.save(platform, draft);
+      const nextDraft = draftFrom(next);
       setSaved(next);
-      setDraft(draftFrom(next));
+      setDraft(nextDraft);
+      setBaseline(draftSignature(nextDraft));
       setEvent(null);
-      onSaved(next, pathsChanged ? undefined : detected);
+      onSaved(next, pathChanged ? undefined : detected);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -116,11 +117,9 @@ export function PlatformEditor({
       const next = {
         ...draft,
         executable_path: draft.executable_path || found.executable_path,
-        config_dir: draft.config_dir || found.config_dir,
-        data_dir: draft.data_dir || found.data_dir,
       };
       setDraft(next);
-      setDetectionDraft(pathsSignature(next));
+      setDetectionDraft(draftSignature(next));
     } catch (reason) {
       if (!request.signal.aborted) setError(errorMessage(reason));
     } finally {
@@ -141,7 +140,7 @@ export function PlatformEditor({
         if (next.status !== 'running' && next.persisted) {
           const updated = { ...saved, last_test: next };
           setSaved(updated);
-          onSaved(updated, pathsChanged ? undefined : detected);
+          onSaved(updated, pathChanged ? undefined : detected);
         }
       });
     } catch (reason) {
@@ -171,17 +170,17 @@ export function PlatformEditor({
           <div className="platform-detection">
             {detecting ? (
               <LoaderCircle className="spin" size={18} />
-            ) : detected?.available && !pathsChanged ? (
+            ) : detected?.available && !pathChanged ? (
               <CheckCircle2 size={18} className="success-text" />
             ) : (
               <CircleAlert size={18} />
             )}
             <div>
               <strong>
-                {pathsChanged
+                {pathChanged
                   ? '路径已修改，请重新检测'
                   : detected?.message || '填写路径后检测安装情况'}
-                {!pathsChanged && detected?.version && <small>{detected.version}</small>}
+                {!pathChanged && detected?.version && <small>{detected.version}</small>}
               </strong>
             </div>
             <button
@@ -193,17 +192,16 @@ export function PlatformEditor({
               检测路径
             </button>
           </div>
-          {!pathsChanged && detected?.model && (
+          {!pathChanged && detected?.model && (
             <div className="platform-model-summary">
-              <span>原生模型</span>
+              <span>CLI 当前模型</span>
               <strong>
                 {detected.provider} · {detected.model}
               </strong>
-              {detected.protocol && <code>{detected.protocol}</code>}
             </div>
           )}
           <fieldset className="platform-fields" disabled={detecting || saving || running}>
-            <Field label={platform === 'codex' ? 'Codex 可执行文件' : 'Harness CLI'}>
+            <Field label={`${name} 可执行文件`}>
               <input
                 value={draft.executable_path}
                 onChange={(event) => updateField('executable_path', event.target.value)}
@@ -211,29 +209,20 @@ export function PlatformEditor({
                 spellCheck={false}
               />
             </Field>
-            <Field label={platform === 'codex' ? 'Codex 配置目录' : 'Harness 数据目录'}>
+            <Field label="默认模型" hint="留空时使用 CLI 自己的默认模型；节点可以单独覆盖。">
               <input
-                value={platform === 'codex' ? draft.config_dir : draft.data_dir}
-                onChange={(event) =>
-                  updateField(platform === 'codex' ? 'config_dir' : 'data_dir', event.target.value)
-                }
-                placeholder={platform === 'codex' ? '~/.codex' : '~/.dsh'}
+                value={draft.default_model}
+                onChange={(event) => updateField('default_model', event.target.value)}
+                placeholder="例如 opus / sonnet / gpt-6.1-sol"
                 spellCheck={false}
+                list={listId}
               />
+              <datalist id={listId}>
+                {(settings.models ?? []).map((model) => (
+                  <option key={model} value={model} />
+                ))}
+              </datalist>
             </Field>
-            <Field label="默认工作目录" hint="留空时由之后的 Agent 指定。">
-              <input
-                value={draft.cwd}
-                onChange={(event) => updateField('cwd', event.target.value)}
-                placeholder="可选：工作目录路径"
-                spellCheck={false}
-              />
-            </Field>
-            {platform === 'deepseek_harness' && (
-              <p className="helper-note">
-                试运行使用 headless Profile；桌面登录与 CLI API 凭据分别校验。
-              </p>
-            )}
           </fieldset>
           {event?.status === 'running' && (
             <div className="platform-test-result" role="status">
@@ -265,13 +254,7 @@ export function PlatformEditor({
           )}
         </div>
         <footer className="dialog-footer">
-          <span className="muted">
-            {dirty
-              ? '有未保存的修改'
-              : saved.revision
-                ? `设置版本 r${saved.revision}`
-                : '请先保存再试运行'}
-          </span>
+          <span className="muted">{dirty ? '有未保存的修改' : `设置版本 r${saved.revision}`}</span>
           <div>
             {running ? (
               <button type="button" onClick={() => controller.current?.abort()}>
@@ -281,7 +264,7 @@ export function PlatformEditor({
             ) : (
               <button
                 type="button"
-                disabled={dirty || !saved.revision || saving || detecting}
+                disabled={dirty || saving || detecting}
                 onClick={() => void test()}
               >
                 <Play size={14} />

@@ -1,7 +1,8 @@
-# 组装 FastAPI 应用、配置路由和本地静态页面。
+# 组装 FastAPI 应用、平台适配器、路由和本地静态页面。
 # @author tianjun
-import asyncio
+import logging
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -10,45 +11,38 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from asomforge.api.checks import check_router
-from asomforge.api.configurations import resource_router
-from asomforge.api.contracts import Catalog
-from asomforge.api.imports import import_router
-from asomforge.api.model_connections import model_connection_router
-from asomforge.api.platforms import platform_router
-from asomforge.api.runs import run_router
-from asomforge.api.workflows import workflow_router
-from asomforge.configuration.checks.service import CheckService
+from asomforge.adapters.claude.session import ClaudeSessionRunner
+from asomforge.adapters.codex.session import CodexSessionRunner
+from asomforge.adapters.platform_probe import RuntimePlatformProbe
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.imports.service import ImportService
-from asomforge.configuration.models.service import ModelConnectionService
-from asomforge.configuration.platforms.contracts import PLATFORMS
+from asomforge.configuration.platforms.contracts import PLATFORMS, PlatformSettings
 from asomforge.configuration.platforms.service import PlatformService
 from asomforge.configuration.resources.contracts import KINDS
 from asomforge.configuration.resources.service import ConfigurationService
-from asomforge.execution.artifacts import ArtifactStore
-from asomforge.execution.engine import RunEngine
-from asomforge.execution.store import RunStore
 from asomforge.infrastructure.files import FileRepository
 from asomforge.infrastructure.platform_settings import PlatformFileRepository
-from asomforge.runtimes.agent.graph import LangGraphAgentRunner
-from asomforge.runtimes.mcp import McpCheckProbe
-from asomforge.runtimes.model_http.probe import HttpModelProbe
-from asomforge.runtimes.platform_probe import RuntimePlatformProbe
+from asomforge.runner.artifacts import ArtifactStore
+from asomforge.runner.engine import RunEngine
+from asomforge.runner.ports import AgentRunner
+from asomforge.runner.store import RunStore
+from asomforge.server.routes.configurations import resource_router
+from asomforge.server.routes.contracts import Catalog
+from asomforge.server.routes.imports import import_router
+from asomforge.server.routes.platforms import platform_router
+from asomforge.server.routes.runs import run_router
+from asomforge.server.routes.workflows import workflow_router
 from asomforge.workflow.repository import WorkflowRepository
 from asomforge.workflow.service import WorkflowService
 
+logger = logging.getLogger(__name__)
 
-def build_services(
-    service: ConfigurationService, root: Path, timeout: float, concurrency: int
-) -> tuple[CheckService, ModelConnectionService]:
-    """创建共享并发槽位，并组装检查与模型服务。"""
-    if timeout <= 0 or concurrency <= 0:
-        raise ValueError("检查超时和并发上限必须为正数")
-    slots = asyncio.Semaphore(concurrency)
-    models = ModelConnectionService(service, HttpModelProbe(), root, timeout, slots)
-    checks = CheckService(service, models, McpCheckProbe(), root, timeout, slots)
-    return checks, models
+
+def build_runner(settings: PlatformSettings) -> AgentRunner:
+    """按当前平台设置创建 Claude Code 或 Codex 适配器。"""
+    if settings.platform == "claude_code":
+        return ClaudeSessionRunner(settings.executable_path, settings.default_model)
+    return CodexSessionRunner(settings.executable_path, settings.default_model)
 
 
 def create_app(data_dir: Path | None = None) -> FastAPI:
@@ -57,11 +51,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     root = data_dir or Path(os.getenv("ASOMFORGE_DATA_DIR", str(project_root / "doc")))
     repository = FileRepository(root)
     service = ConfigurationService(repository)
-    checks, models = build_services(
-        service,
-        repository.root,
+    platform_repository = PlatformFileRepository(root)
+    platforms = PlatformService(
+        platform_repository,
+        RuntimePlatformProbe(),
         float(os.getenv("ASOMFORGE_CHECK_TIMEOUT", "20")),
-        int(os.getenv("ASOMFORGE_CHECK_CONCURRENCY", "3")),
     )
     imports = ImportService(
         service,
@@ -69,20 +63,33 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     )
     workflows = WorkflowService(WorkflowRepository(repository.root), service)
     run_store = RunStore(repository.root / "runs" / "runs.sqlite3")
+
+    def runner_factory(platform: str) -> AgentRunner:
+        """按平台 ID 读取最新设置并创建适配器。"""
+        if platform not in PLATFORMS:
+            raise ConfigurationError(f"不支持的运行平台：{platform}")
+        return build_runner(platform_repository.get(platform))
+
     run_engine = RunEngine(
         run_store,
         workflows,
         service,
         ArtifactStore(repository.root),
-        LangGraphAgentRunner(
-            repository.root / "runs" / "checkpoints.sqlite3",
-            timeout=float(os.getenv("ASOMFORGE_NODE_TIMEOUT", "600")),
-        ),
+        runner_factory,
+        repository.root,
     )
-    app = FastAPI(title="AsomForge", version="0.1.0")
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        """启动时核查未完成运行，退出时停止会话并标记中断。"""
+        await run_store.interrupt_unfinished()
+        try:
+            yield
+        finally:
+            await run_engine.shutdown()
+
+    app = FastAPI(title="AsomForge", version="0.1.0", lifespan=lifespan)
     app.state.service = service
-    app.state.checks = checks
-    app.state.models = models
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
@@ -109,6 +116,7 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     @app.exception_handler(OSError)
     async def filesystem_error(request: Request, error: OSError):
         """把文件读写异常转换为通用错误响应。"""
+        logger.error("文件读写失败：%s", type(error).__name__)
         return JSONResponse({"detail": "文件读写失败，请检查数据目录的访问权限"}, status_code=500)
 
     @app.get("/api/health")
@@ -122,17 +130,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         return {
             "data_directory": str(repository.root),
             "counts": {kind: len(repository.list(kind)) for kind in KINDS},
-            "platforms": PLATFORMS,
+            "platforms": list(PLATFORMS),
         }
 
     app.include_router(resource_router(service))
-    app.include_router(check_router(checks))
-    app.include_router(model_connection_router(models))
-    app.include_router(
-        platform_router(
-            PlatformService(PlatformFileRepository(root), RuntimePlatformProbe(), checks.timeout)
-        )
-    )
+    app.include_router(platform_router(platforms))
     app.include_router(import_router(imports))
     app.include_router(workflow_router(workflows, run_store))
     app.include_router(run_router(run_engine, run_store))

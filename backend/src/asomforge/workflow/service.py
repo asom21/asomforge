@@ -33,6 +33,8 @@ class WorkflowService:
             id=str(uuid4()),
             name=draft.name,
             description=draft.description,
+            workspace_path=draft.workspace_path.strip(),
+            workspace_mode=draft.workspace_mode,
             nodes=draft.nodes,
             edges=draft.edges,
             revision=1,
@@ -51,6 +53,8 @@ class WorkflowService:
             id=current.id,
             name=draft.name,
             description=draft.description,
+            workspace_path=draft.workspace_path.strip(),
+            workspace_mode=draft.workspace_mode,
             nodes=draft.nodes,
             edges=draft.edges,
             revision=current.revision + 1,
@@ -65,13 +69,10 @@ class WorkflowService:
         self.repository.delete(workflow_id)
 
     def validate_resources(self, workflow: Workflow) -> None:
-        """校验节点引用的模型、Skill 和 MCP 存在且启用。"""
+        """校验节点引用的 Skill 存在且启用。"""
         for node in workflow.nodes:
-            self._require(node.model_id, "models", "模型", node.name)
             for skill_id in node.skill_ids:
                 self._require(skill_id, "skills", "Skill", node.name)
-            for mcp_id in node.mcp_ids:
-                self._require(mcp_id, "mcp", "MCP", node.name)
 
     def _require(self, resource_id: str, kind: Kind, label: str, node_name: str) -> None:
         """读取一个引用资源并检查启用状态。"""

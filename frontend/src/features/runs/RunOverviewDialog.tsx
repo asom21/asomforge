@@ -13,7 +13,7 @@ export function RunOverviewDialog({
   onClose: () => void;
   onSelectNode: (nodeRunId: string) => void;
 }) {
-  const pendingNode = detail.pending_question?.node_run_id;
+  const pendingNode = detail.pending_request?.node_run_id;
   return (
     <Modal onClose={onClose} label="运行记录" className="workspace-dialog overview-dialog">
       <header className="dialog-header">

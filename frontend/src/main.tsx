@@ -5,7 +5,6 @@ import { initializeTheme } from './app/theme';
 import './styles/base.css';
 import './styles/configuration.css';
 import './styles/editor.css';
-import './styles/models.css';
 import './styles/platforms.css';
 import '@xyflow/react/dist/style.css';
 import './styles/workspace.css';

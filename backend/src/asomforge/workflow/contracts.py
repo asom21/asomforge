@@ -21,6 +21,18 @@ class NodePosition(WorkflowContract):
     y: float = 0
 
 
+def normalize_workflow_data(data: dict) -> dict:
+    """丢弃旧节点字段并补齐当前节点默认值。"""
+    for node in data.get("nodes", []):
+        node.pop("model_id", None)
+        node.pop("mcp_ids", None)
+        node.pop("description", None)
+        node.setdefault("platform", "codex")
+        node.setdefault("model", "")
+        node.setdefault("permission_mode", "approval")
+    return data
+
+
 class HandoffContract(WorkflowContract):
     """定义一条边上的产物格式与可选结构校验。"""
 
@@ -45,21 +57,19 @@ class AgentNode(WorkflowContract):
 
     id: str
     name: Annotated[str, Field(min_length=1, max_length=120)]
-    description: str = ""
+    platform: Literal["claude_code", "codex"] = "codex"
     prompt: Annotated[str, Field(min_length=1)]
-    model_id: Annotated[str, Field(min_length=1)]
+    model: str = ""
     skill_ids: list[str] = Field(default_factory=list)
-    mcp_ids: list[str] = Field(default_factory=list)
-    allow_questions: bool = False
+    permission_mode: Literal["approval", "full_auto"] = "approval"
+    allow_questions: bool = True
     position: NodePosition = Field(default_factory=NodePosition)
 
     @model_validator(mode="after")
     def unique_bindings(self) -> Self:
-        """拒绝重复绑定的 Skill 和 MCP。"""
+        """拒绝重复绑定的 Skill。"""
         if len(set(self.skill_ids)) != len(self.skill_ids):
             raise ValueError("同一节点不能重复绑定 Skill")
-        if len(set(self.mcp_ids)) != len(self.mcp_ids):
-            raise ValueError("同一节点不能重复绑定 MCP")
         return self
 
 
@@ -146,12 +156,14 @@ class Workflow(WorkflowContract):
     revision: Annotated[int, Field(ge=1)] = 1
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    workspace_path: str = ""
+    workspace_mode: Literal["worktree", "shared"] = "worktree"
     nodes: list[AgentNode]
     edges: list[Edge] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_graph(self) -> Self:
-        """校验节点、边和线性链路。"""
+        """校验节点、边和线性链路；旧记录可暂缺工作区。"""
         validate_linear_graph(self.nodes, self.edges)
         return self
 
@@ -174,11 +186,15 @@ class WorkflowDraft(WorkflowContract):
     name: Annotated[str, Field(min_length=1, max_length=120)]
     description: str = ""
     revision: int | None = None
+    workspace_path: str = ""
+    workspace_mode: Literal["worktree", "shared"] = "worktree"
     nodes: list[AgentNode]
     edges: list[Edge] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def validate_graph(self) -> Self:
-        """在写入前执行同样的线性图校验。"""
+        """在写入前校验工作区并执行同样的线性图校验。"""
+        if not self.workspace_path.strip():
+            raise ValueError("Workflow 必须绑定一个本地工作区")
         validate_linear_graph(self.nodes, self.edges)
         return self

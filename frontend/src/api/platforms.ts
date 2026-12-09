@@ -1,5 +1,5 @@
-// 调用 Codex 与 DeepSeek Harness 固定平台设置及试运行接口。
-import { request, responseError } from './client';
+// 调用 Claude Code 与 Codex 固定平台设置及试运行接口。
+import { jsonRequest, request, responseError } from './client';
 import { readEventStream } from './events';
 import type { components } from './schema';
 
@@ -9,24 +9,17 @@ export type PlatformSettingsUpdate = components['schemas']['PlatformSettingsUpda
 export type PlatformDetection = components['schemas']['PlatformDetection'];
 export type PlatformCatalog = components['schemas']['PlatformCatalog'];
 type PlatformTestResult = components['schemas']['PlatformTestResult'];
-export type PlatformEvent = PlatformTestResult | components['schemas']['CheckRunningEvent'];
+export type PlatformEvent = PlatformTestResult | components['schemas']['RunningEvent'];
 
 export const platformsApi = {
   list: () => request<PlatformCatalog>('/api/platforms'),
   detect: (platform: PlatformId, draft?: PlatformSettingsUpdate, signal?: AbortSignal) =>
     request<PlatformDetection>(`/api/platforms/${platform}/detect`, {
-      method: 'POST',
+      ...(draft ? jsonRequest(draft) : { method: 'POST' }),
       signal,
-      ...(draft
-        ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) }
-        : {}),
     }),
   save: (platform: PlatformId, settings: PlatformSettingsUpdate) =>
-    request<PlatformSettings>(`/api/platforms/${platform}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
-    }),
+    request<PlatformSettings>(`/api/platforms/${platform}`, jsonRequest(settings, 'PUT')),
   async test(platform: PlatformId, signal: AbortSignal, onEvent: (event: PlatformEvent) => void) {
     const response = await fetch(`/api/platforms/${platform}/test`, { method: 'POST', signal });
     if (!response.ok) throw await responseError(response);

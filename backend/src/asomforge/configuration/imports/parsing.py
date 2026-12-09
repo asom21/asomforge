@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from asomforge.configuration.errors import ConfigurationError, validation_message
 from asomforge.configuration.imports.skills import skill_packages
-from asomforge.configuration.resources.contracts import CONFIG_MODELS, Draft, Kind
+from asomforge.configuration.resources.contracts import Draft, Kind
 
 
 @dataclass
@@ -66,58 +66,33 @@ def parse_items(
             )
             continue
         source = parse_json(content)
-        if kind == "mcp":
-            servers = source.get("mcpServers") if isinstance(source, dict) else None
-            if not isinstance(servers, dict) or not servers:
-                raise ConfigurationError("MCP 导入需要非空的 mcpServers 对象")
-            for name, config in servers.items():
-                if not isinstance(config, dict):
-                    items.append(ImportItem(name, error="MCP 配置必须是对象"))
-                    continue
-                known = CONFIG_MODELS[kind].model_fields
-                unknown = sorted(set(config) - set(known))
-                item = _item(
+        entries = source.get("resources", [source]) if isinstance(source, dict) else source
+        if not isinstance(entries, list):
+            raise ConfigurationError("导入内容需要资源对象或 resources 数组")
+        for entry in entries:
+            if not isinstance(entry, dict):
+                items.append(ImportItem("无效条目", error="资源必须是对象"))
+                continue
+            if entry.get("schema_version", 1) != 1 or entry.get("kind", kind) != kind:
+                items.append(
+                    ImportItem(
+                        entry.get("name", "未命名"),
+                        error="资源版本或类型与当前导入分类不匹配",
+                    )
+                )
+                continue
+            items.append(
+                _item(
                     kind,
                     {
-                        "name": name,
-                        "config": {key: value for key, value in config.items() if key in known},
+                        key: entry[key]
+                        for key in ("name", "description", "config", "enabled")
+                        if key in entry
                     },
-                    config,
+                    entry,
                     validate,
                 )
-                if unknown:
-                    item.warnings.append(
-                        "扩展字段仅保留在私有来源文件，不参与连接：" + "、".join(unknown)
-                    )
-                items.append(item)
-        else:
-            entries = source.get("resources", [source]) if isinstance(source, dict) else source
-            if not isinstance(entries, list):
-                raise ConfigurationError("导入内容需要资源对象或 resources 数组")
-            for entry in entries:
-                if not isinstance(entry, dict):
-                    items.append(ImportItem("无效条目", error="资源必须是对象"))
-                    continue
-                if entry.get("schema_version", 1) != 1 or entry.get("kind", kind) != kind:
-                    items.append(
-                        ImportItem(
-                            entry.get("name", "未命名"),
-                            error="资源版本或类型与当前导入分类不匹配",
-                        )
-                    )
-                    continue
-                items.append(
-                    _item(
-                        kind,
-                        {
-                            key: entry[key]
-                            for key in ("name", "description", "config", "enabled")
-                            if key in entry
-                        },
-                        entry,
-                        validate,
-                    )
-                )
+            )
     return items
 
 

@@ -1,6 +1,6 @@
 // 以只读画布展示运行状态，并处理提问、详情、取消和流程跳转。
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CircleAlert, Info, PencilLine, Square } from 'lucide-react';
+import { ArrowLeft, CircleAlert, Info, PencilLine, Play, Square } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { runsApi, streamRunEvents, type RunDetail as RunDetailData } from '../../api/workflows';
 import { FlowCanvas } from '../workflows/FlowCanvas';
@@ -104,7 +104,8 @@ export function RunCanvas({
   }
 
   const active = isActiveStatus(detail.run.status);
-  const pending = detail.pending_question;
+  const interrupted = detail.run.status === 'interrupted';
+  const pending = detail.pending_request;
   const graphNodes = detail.workflow ? toRunNodes(detail.workflow, detail.nodes) : [];
   const graphEdges = detail.workflow ? toRunEdges(detail.workflow, detail.nodes) : [];
 
@@ -137,6 +138,16 @@ export function RunCanvas({
   async function answered() {
     await load();
     onChanged();
+  }
+
+  async function resume() {
+    try {
+      await runsApi.resume(runId);
+      await load();
+      onChanged();
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
   }
 
   return (
@@ -178,6 +189,11 @@ export function RunCanvas({
             <PencilLine size={15} />
             编辑流程
           </button>
+          {interrupted && (
+            <button type="button" className="primary" onClick={() => void resume()}>
+              <Play size={14} /> 恢复运行
+            </button>
+          )}
           {active && (
             <button type="button" className="danger-button" onClick={() => void cancel()}>
               <Square size={14} /> 取消

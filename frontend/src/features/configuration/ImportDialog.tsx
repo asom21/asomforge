@@ -149,7 +149,7 @@ export function ImportDialog({
               </>
             ) : (
               <label className="field">
-                <span>{kind === 'mcp' ? 'mcpServers JSON 配置' : '本平台资源 JSON'}</span>
+                <span>本平台资源 JSON</span>
                 <textarea
                   className="code-input"
                   rows={14}
@@ -159,15 +159,11 @@ export function ImportDialog({
                     setPreview(null);
                   }}
                   spellCheck={false}
-                  placeholder={
-                    kind === 'mcp'
-                      ? '{\n  "mcpServers": {\n    "my-server": { "command": "npx", "args": [] }\n  }\n}'
-                      : '{ "name": "配置名称", "config": { … } }'
-                  }
+                  placeholder={'{ "name": "配置名称", "config": { … } }'}
                 />
               </label>
             )}
-            <p className="helper-note">先预览再保存，导入不会启动命令或连接外部服务。</p>
+            <p className="helper-note">先预览再保存，导入不会执行任何 Agent 会话。</p>
           </>
         )}
         {preview && !results && (
@@ -233,7 +229,7 @@ export function ImportDialog({
             ? '处理完成，请查看各条结果'
             : preview
               ? `${preview.items.length} 个条目待处理`
-              : '凭据会分离到本机私密文件'}
+              : '配置会保存在本机'}
         </span>
         <div>
           {preview && !results && (

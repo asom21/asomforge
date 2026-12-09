@@ -1,26 +1,14 @@
-# 定义配置资源类型、启用状态与各分类的运行时校验规则。
+# 定义 Skill、Prompt 配置类型与运行时校验规则。
 # @author tianjun
 import re
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
 
 import yaml
-from pydantic import (
-    BaseModel,
-    ConfigDict,
-    Field,
-    HttpUrl,
-    StrictBool,
-    StrictStr,
-    computed_field,
-    model_validator,
-)
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, model_validator
 
-from asomforge.configuration.checks.contracts import CheckResult
-from asomforge.configuration.models.contracts import ModelConfig
-
-Kind = Literal["skills", "mcp", "prompts", "models"]
-KINDS: tuple[Kind, ...] = ("skills", "mcp", "prompts", "models")
+Kind = Literal["skills", "prompts"]
+KINDS: tuple[Kind, ...] = ("skills", "prompts")
 VARIABLE = re.compile(r"{{\s*([A-Za-z_]\w*)\s*}}")
 
 
@@ -67,44 +55,6 @@ class SkillConfig(ConfigModel):
         return self
 
 
-class McpConfig(ConfigModel):
-    """描述 stdio、HTTP 或 SSE 连接字段。"""
-
-    type: Literal["stdio", "http", "sse"] = "stdio"
-    command: StrictStr = ""
-    args: list[StrictStr] = Field(default_factory=list)
-    env: dict[str, StrictStr] = Field(default_factory=dict)
-    cwd: str | None = None
-    url: str = ""
-    headers: dict[str, StrictStr] = Field(default_factory=dict)
-
-    @model_validator(mode="before")
-    @classmethod
-    def infer_transport(cls, data: dict) -> dict:
-        """根据 command 或 url 推断传输类型。"""
-        if not isinstance(data, dict):
-            return data
-        data = dict(data)
-        if data.get("command") and data.get("url"):
-            raise ValueError("command 和 url 不能同时提供，请明确选择连接方式")
-        if not data.get("type"):
-            data["type"] = "http" if data.get("url") else "stdio"
-        return data
-
-    @model_validator(mode="after")
-    def check_connection_fields(self) -> Self:
-        """校验传输类型所需的连接字段。"""
-        if self.type == "stdio" and not self.command.strip():
-            raise ValueError("stdio 连接需要 command")
-        if self.type != "stdio":
-            if self.command:
-                raise ValueError("HTTP/SSE 连接不使用 command")
-            if not self.url.startswith(("http://", "https://")):
-                raise ValueError("url 必须是 HTTP 或 HTTPS 地址")
-            HttpUrl(self.url)
-        return self
-
-
 class PromptConfig(ConfigModel):
     """描述 Prompt 正文与变量。"""
 
@@ -120,9 +70,7 @@ class PromptConfig(ConfigModel):
 
 CONFIG_MODELS = {
     "skills": SkillConfig,
-    "mcp": McpConfig,
     "prompts": PromptConfig,
-    "models": ModelConfig,
 }
 
 
@@ -134,7 +82,6 @@ class Draft(ConfigModel):
     config: dict
     enabled: StrictBool | None = None
     revision: int | None = None
-    clear_secrets: list[str] = Field(default_factory=list)
 
 
 class EnabledChange(ConfigModel):
@@ -157,12 +104,3 @@ class Resource(ConfigModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     config: dict
-    secret_refs: dict[str, str] = Field(default_factory=dict)
-    last_check: CheckResult | None = None
-    model_checks: dict[str, CheckResult] = Field(default_factory=dict)
-
-    @computed_field
-    @property
-    def secret_fields(self) -> list[str]:
-        """返回已保存的私密字段名。"""
-        return sorted(self.secret_refs)

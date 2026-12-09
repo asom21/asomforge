@@ -1,20 +1,37 @@
-# 定义固定运行平台设置、检测结果与目录契约。
+# 定义 Claude Code、Codex 两个固定平台的设置、检测与试运行契约。
 # @author tianjun
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from asomforge.configuration.checks.contracts import CheckContract
+PlatformId = Literal["claude_code", "codex"]
+PLATFORMS: tuple[PlatformId, ...] = ("claude_code", "codex")
+PLATFORM_LABELS: dict[PlatformId, str] = {
+    "claude_code": "Claude Code",
+    "codex": "Codex",
+}
+PLATFORM_MODELS: dict[PlatformId, list[str]] = {
+    "claude_code": [
+        "fable",
+        "opus",
+        "sonnet",
+        "haiku",
+        "claude-fable-5-2",
+        "claude-opus-5-5",
+        "claude-sonnet-5-5",
+        "claude-haiku-5-5",
+    ],
+    "codex": ["gpt-6.1-sol", "gpt-5.3-codex"],
+}
 
-PlatformId = Literal["codex", "deepseek_harness"]
-PLATFORMS: tuple[PlatformId, ...] = ("codex", "deepseek_harness")
 
+class PlatformContract(BaseModel):
+    """固定平台契约基类，禁止未知字段并校验赋值。"""
 
-class PlatformContract(CheckContract):
-    """固定平台契约基类。"""
-
-    pass
+    model_config = ConfigDict(
+        extra="forbid", validate_assignment=True, revalidate_instances="always"
+    )
 
 
 class PlatformTestResult(PlatformContract):
@@ -39,10 +56,8 @@ class PlatformSettings(PlatformContract):
     platform: PlatformId
     revision: Annotated[int, Field(ge=0)] = 0
     executable_path: str = ""
-    config_dir: str = ""
-    data_dir: str = ""
-    cwd: str = ""
-    profile: str = ""
+    default_model: str = ""
+    models: list[str] = Field(default_factory=list)
     last_test: PlatformTestResult | None = None
 
 
@@ -52,9 +67,7 @@ class PlatformSettingsUpdate(PlatformContract):
     platform: PlatformId
     revision: Annotated[int, Field(ge=0)]
     executable_path: str = ""
-    config_dir: str = ""
-    data_dir: str = ""
-    cwd: str = ""
+    default_model: str = ""
 
 
 class PlatformCatalog(PlatformContract):
@@ -69,12 +82,9 @@ class PlatformDetection(PlatformContract):
     platform: PlatformId
     available: bool
     executable_path: str = ""
-    config_dir: str = ""
-    data_dir: str = ""
-    profile: str = ""
     version: str = ""
     authenticated: bool | None = None
     provider: str = ""
     model: str = ""
-    protocol: str = ""
-    message: str
+    models: list[str] = Field(default_factory=list)
+    message: str = ""

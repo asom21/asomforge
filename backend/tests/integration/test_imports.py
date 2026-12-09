@@ -9,47 +9,42 @@ from fastapi.testclient import TestClient
 from asomforge.main import create_app
 
 
-def test_mcp_import_preview_does_not_write_or_echo_secrets(tmp_path):
+def test_prompt_import_preview_and_conflict_policies(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
-    source = {
-        "mcpServers": {
-            "probe": {
-                "command": "python",
-                "args": ["server.py"],
-                "env": {"TOKEN": "hidden-import-value"},
-                "customOption": True,
-            }
-        }
-    }
-    body = {"text": json.dumps(source)}
-    preview = client.post("/api/imports/mcp/preview", json=body)
+    body = {"text": json.dumps({"name": "整理", "config": {"content": "整理 {{goal}}"}})}
+    preview = client.post("/api/imports/prompts/preview", json=body)
     assert preview.status_code == 200, preview.text
-    assert "hidden-import-value" not in preview.text
-    assert preview.json()["items"][0]["warnings"]
-    assert client.get("/api/configurations/mcp").json() == []
-    committed = client.post("/api/imports/mcp/commit", json=body)
+    assert preview.json()["items"][0]["name"] == "整理"
+    assert client.get("/api/configurations/prompts").json() == []
+    committed = client.post("/api/imports/prompts/commit", json=body)
     assert committed.status_code == 200, committed.text
     assert committed.json()["results"][0]["status"] == "saved"
-    assert "hidden-import-value" not in committed.text
-    original_id = client.get("/api/configurations/mcp").json()[0]["id"]
-    copied = client.post("/api/imports/mcp/commit", json={**body, "policy": "copy"})
+    original_id = client.get("/api/configurations/prompts").json()[0]["id"]
+    copied = client.post("/api/imports/prompts/commit", json={**body, "policy": "copy"})
     assert copied.status_code == 200
-    assert len(client.get("/api/configurations/mcp").json()) == 2
-    replaced = client.post("/api/imports/mcp/commit", json={**body, "policy": "replace"})
+    assert len(client.get("/api/configurations/prompts").json()) == 2
+    replaced = client.post("/api/imports/prompts/commit", json={**body, "policy": "replace"})
     assert replaced.status_code == 200
     assert replaced.json()["results"][0]["id"] == original_id
 
 
-def test_mcp_import_rejects_bad_args(tmp_path):
+def test_empty_import_reports_no_items(tmp_path):
+    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    response = client.post(
+        "/api/imports/prompts/preview",
+        json={"text": json.dumps({"resources": []})},
+    )
+    assert response.status_code == 422
+    assert "没有可导入的条目" in response.text
+
+
+def test_import_rejects_removed_mcp_category(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/mcp/preview",
-        json={
-            "text": '{"mcpServers":{"probe":{"command":"python","args":"wrong"}}}',
-        },
+        json={"text": '{"mcpServers":{"probe":{"command":"python"}}}'},
     )
-    assert response.status_code == 422
-    assert "args" in response.text
+    assert response.status_code == 404
 
 
 def skill_archive(extra_path="references/details.md"):
@@ -109,7 +104,7 @@ def test_zip_cannot_write_outside_resource(tmp_path):
 def test_import_reports_invalid_utf8_as_an_input_error(tmp_path):
     client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
     response = client.post(
-        "/api/imports/mcp/preview",
+        "/api/imports/prompts/preview",
         content=b'{"text":"\xff"}',
         headers={"Content-Type": "application/json"},
     )

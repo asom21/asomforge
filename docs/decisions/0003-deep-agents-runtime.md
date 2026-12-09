@@ -2,7 +2,7 @@
 
 <!-- 记录节点内 Agent 运行时迁移到 Deep Agents、使用官方 Skill 与压缩能力的决策。 -->
 
-- 状态：已采纳并实现
+- 状态：已被 [ADR 0005](./0005-cli-agent-control-plane.md) 取代；历史记录保留
 - 日期：2026-12-04
 - 影响范围：`runtimes/agent/`、Skill 加载、上下文压缩、结构化输出、后端依赖
 

@@ -76,7 +76,7 @@ export function PlatformWorkspace({ onChanged }: { onChanged: () => void }) {
   return (
     <section className="resource-panel" aria-label="运行平台列表" aria-busy={loading}>
       <div className="platform-toolbar">
-        <p>运行平台使用各自的原生模型与认证配置</p>
+        <p>Claude Code 与 Codex 使用各自的原生模型和认证</p>
         <button onClick={() => refresh((value) => value + 1)} disabled={loading}>
           {loading ? <LoaderCircle size={15} className="spin" /> : <RefreshCw size={15} />}
           {loading ? '检测中…' : '重新检测'}
@@ -128,8 +128,8 @@ export function PlatformWorkspace({ onChanged }: { onChanged: () => void }) {
                     </small>
                   </td>
                   <td>
-                    <span className="cell-ellipsis" title={detection?.model}>
-                      {detection?.model || '—'}
+                    <span className="cell-ellipsis" title={item.default_model || detection?.model}>
+                      {item.default_model || detection?.model || 'CLI 默认'}
                     </span>
                     <small className="cell-subtext">{detection?.provider}</small>
                   </td>

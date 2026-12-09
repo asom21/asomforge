@@ -6,7 +6,7 @@ from uuid import UUID
 
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.infrastructure.files import atomic_json
-from asomforge.workflow.contracts import Workflow
+from asomforge.workflow.contracts import Workflow, normalize_workflow_data
 
 
 class WorkflowRepository:
@@ -54,8 +54,9 @@ class WorkflowRepository:
         path.unlink()
 
     def _read(self, path: Path) -> Workflow:
-        """读取并校验单个 Workflow 文件。"""
+        """读取 Workflow，并丢弃旧版本节点字段。"""
         try:
-            return Workflow.model_validate(json.loads(path.read_text("utf-8")))
-        except (ValueError, KeyError) as error:
+            data = normalize_workflow_data(json.loads(path.read_text("utf-8")))
+            return Workflow.model_validate(data)
+        except (ValueError, KeyError, AttributeError) as error:
             raise ConfigurationError(f"Workflow 文件不可读：{path.name}", 422) from error

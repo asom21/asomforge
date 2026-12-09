@@ -21,7 +21,8 @@ class ImportService:
     def preview(self, kind: Kind, items: list[ImportItem]) -> dict:
         """检查同名冲突并返回逐条预览。"""
         if not any(item.draft for item in items):
-            raise ConfigurationError("；".join(item.error or "无有效条目" for item in items))
+            errors = [item.error for item in items if item.error]
+            raise ConfigurationError("；".join(errors) or "没有可导入的条目")
         existing = self.service.repository.list(kind)
         return {
             "items": [
@@ -40,6 +41,8 @@ class ImportService:
         """按跳过、替换或另存策略保存导入条目。"""
         if policy not in ("skip", "replace", "copy"):
             raise ConfigurationError("冲突策略必须为 skip、replace 或 copy")
+        if not items:
+            raise ConfigurationError("没有可导入的条目")
         results = []
         for item in items:
             if item.error:

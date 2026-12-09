@@ -88,14 +88,14 @@ export interface paths {
         post?: never;
         /**
          * Delete Resource
-         * @description 删除配置及其关联的私密值。
+         * @description 删除配置资源及其 Skill 文件。
          */
         delete: operations["delete_resource_api_configurations__kind___resource_id__delete"];
         options?: never;
         head?: never;
         /**
          * Set Enabled
-         * @description 切换资源启用状态并清除旧检查结果。
+         * @description 按 revision 切换资源启用状态。
          */
         patch: operations["set_enabled_api_configurations__kind___resource_id__patch"];
         trace?: never;
@@ -114,86 +114,6 @@ export interface paths {
         get: operations["skill_files_api_configurations_skills__resource_id__files_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/configurations/{kind}/{resource_id}/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Check
-         * @description 校验类型并启动单次检查事件流。
-         */
-        post: operations["check_api_configurations__kind___resource_id__check_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/model-connections/discover": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Discover
-         * @description 发现端点模型；客户端断开时取消请求。
-         */
-        post: operations["discover_api_model_connections_discover_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/model-connections/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Draft Test
-         * @description 对未保存的模型连接草稿执行文本测试。
-         */
-        post: operations["draft_test_api_model_connections_test_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/configurations/models/{resource_id}/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Saved Test
-         * @description 对指定保存版本的模型执行文本测试。
-         */
-        post: operations["saved_test_api_configurations_models__resource_id__test_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -416,7 +336,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/runs/{run_id}/nodes/{node_run_id}/answer": {
+    "/api/runs/{run_id}/answer": {
         parameters: {
             query?: never;
             header?: never;
@@ -427,9 +347,29 @@ export interface paths {
         put?: never;
         /**
          * Answer
-         * @description 回答节点的 ask_user 问题。
+         * @description 回答 CLI 会话的提问或权限请求。
          */
-        post: operations["answer_api_runs__run_id__nodes__node_run_id__answer_post"];
+        post: operations["answer_api_runs__run_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume
+         * @description 用原生会话 ID 恢复已中断的运行。
+         */
+        post: operations["resume_api_runs__run_id__resume_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -530,32 +470,49 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Description
-             * @default
+             * Platform
+             * @default codex
+             * @enum {string}
              */
-            description: string;
+            platform: "claude_code" | "codex";
             /** Prompt */
             prompt: string;
-            /** Model Id */
-            model_id: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
             /** Skill Ids */
             skill_ids?: string[];
-            /** Mcp Ids */
-            mcp_ids?: string[];
+            /**
+             * Permission Mode
+             * @default approval
+             * @enum {string}
+             */
+            permission_mode: "approval" | "full_auto";
             /**
              * Allow Questions
-             * @default false
+             * @default true
              */
             allow_questions: boolean;
             position?: components["schemas"]["NodePosition"];
         };
         /**
          * AnswerRequest
-         * @description 回答待回答问题的请求。
+         * @description 回答运行时问题或权限请求的请求。
          */
         AnswerRequest: {
-            /** Answer */
-            answer: string;
+            /** Request Id */
+            request_id: string;
+            /** Answers */
+            answers?: string[];
+            /**
+             * Text
+             * @default
+             */
+            text: string;
+            /** Action */
+            action?: ("allow" | "deny" | "allow_for_session") | null;
         };
         /**
          * Artifact
@@ -602,13 +559,18 @@ export interface components {
             node_run_id: string;
             /** Attempt No */
             attempt_no: number;
-            /** Thread Id */
-            thread_id: string;
+            /** Platform */
+            platform: string;
+            /**
+             * Session Id
+             * @default
+             */
+            session_id: string;
             /**
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
             /** Config Refs */
             config_refs?: {
                 [key: string]: unknown;
@@ -643,51 +605,6 @@ export interface components {
             platforms: string[];
         };
         /**
-         * CheckResult
-         * @description 关联资源版本的完整检查结果。
-         */
-        CheckResult: {
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "passed" | "limited" | "failed";
-            /** Code */
-            code: string;
-            /** Message */
-            message: string;
-            /** Details */
-            details?: components["schemas"]["EmptyCheckDetails"] | components["schemas"]["McpCheckDetails"] | components["schemas"]["ModelCheckDetails"];
-            /** Resource Id */
-            resource_id: string;
-            /** Revision */
-            revision: number;
-            /** Cwd */
-            cwd: string;
-            /**
-             * Checked At
-             * Format: date-time
-             */
-            checked_at: string;
-        };
-        /**
-         * CheckRunningEvent
-         * @description 检查进行中的 SSE 事件。
-         */
-        CheckRunningEvent: {
-            /**
-             * Status
-             * @default running
-             * @constant
-             */
-            status: "running";
-            /**
-             * Message
-             * @default 正在连接并检查配置…
-             */
-            message: string;
-        };
-        /**
          * Draft
          * @description 保存配置时提交的草稿。
          */
@@ -710,8 +627,6 @@ export interface components {
             enabled?: boolean | null;
             /** Revision */
             revision?: number | null;
-            /** Clear Secrets */
-            clear_secrets?: string[];
         };
         /**
          * Edge
@@ -726,11 +641,6 @@ export interface components {
             target: string;
             contract?: components["schemas"]["HandoffContract"];
         };
-        /**
-         * EmptyCheckDetails
-         * @description 表示没有额外详情的检查结果。
-         */
-        EmptyCheckDetails: Record<string, never>;
         /**
          * EnabledChange
          * @description 启用状态切换请求。
@@ -814,25 +724,6 @@ export interface components {
             results: components["schemas"]["ImportOutcome"][];
         };
         /**
-         * McpCheckDetails
-         * @description 记录 MCP 协议、能力数量等发现结果。
-         */
-        McpCheckDetails: {
-            /**
-             * Transport
-             * @enum {string}
-             */
-            transport: "stdio" | "http" | "sse";
-            /** Protocol */
-            protocol: string;
-            /** Tools */
-            tools?: number | null;
-            /** Resources */
-            resources?: number | null;
-            /** Prompts */
-            prompts?: number | null;
-        };
-        /**
          * Message
          * @description 节点执行中的一条消息。
          */
@@ -867,132 +758,6 @@ export interface components {
              * Format: date-time
              */
             created_at?: string;
-        };
-        /**
-         * ModelCheckDetails
-         * @description 记录模型测试的生成元数据。
-         */
-        ModelCheckDetails: {
-            /** Response Preview */
-            response_preview?: string | null;
-            /**
-             * Mode
-             * @default generation
-             * @constant
-             */
-            mode: "generation";
-            /** Model Id */
-            model_id: string;
-            /** Latency Ms */
-            latency_ms: number;
-            /** Persisted */
-            persisted: boolean;
-            /** Model Name */
-            model_name?: string | null;
-            /** Reasoning Effort */
-            reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
-        };
-        /**
-         * ModelConfig
-         * @description 描述一个模型连接的协议、地址和目录。
-         */
-        ModelConfig: {
-            /**
-             * Protocol
-             * @default openai-chat-completions
-             * @enum {string}
-             */
-            protocol: "openai-chat-completions" | "openai-responses" | "anthropic-messages";
-            /**
-             * Base Url
-             * Format: uri
-             */
-            base_url: string;
-            /**
-             * Api Key
-             * @default
-             */
-            api_key: string;
-            /**
-             * Output Token Field
-             * @default max_completion_tokens
-             * @enum {string}
-             */
-            output_token_field: "max_completion_tokens" | "max_tokens";
-            /** Models */
-            models?: components["schemas"]["ModelEntry"][];
-            /**
-             * Default Model Id
-             * @default
-             */
-            default_model_id: string;
-        };
-        /**
-         * ModelDiscoverRequest
-         * @description 模型发现请求，可引用已保存凭据。
-         */
-        ModelDiscoverRequest: {
-            config: components["schemas"]["ModelConfig"];
-            /** Resource Id */
-            resource_id?: string | null;
-            /** Revision */
-            revision?: number | null;
-            /**
-             * Clear Api Key
-             * @default false
-             */
-            clear_api_key: boolean;
-        };
-        /**
-         * ModelDiscovery
-         * @description 模型发现结果。
-         */
-        ModelDiscovery: {
-            /** Models */
-            models: components["schemas"]["ModelEntry"][];
-        };
-        /**
-         * ModelEntry
-         * @description 描述单个模型的目录能力。
-         */
-        ModelEntry: {
-            /** Id */
-            id: string;
-            /** Name */
-            name?: string | null;
-            /** Context Window */
-            context_window?: number | null;
-            /** Max Output Tokens */
-            max_output_tokens?: number | null;
-            /** Input Modalities */
-            input_modalities?: ("text" | "image")[];
-            /**
-             * Reasoning Efforts
-             * @default false
-             */
-            reasoning_efforts: false | {
-                [key: string]: string | null;
-            };
-        };
-        /**
-         * ModelProbeRequest
-         * @description 草稿测试请求，指定模型和推理档位。
-         */
-        ModelProbeRequest: {
-            config: components["schemas"]["ModelConfig"];
-            /** Resource Id */
-            resource_id?: string | null;
-            /** Revision */
-            revision?: number | null;
-            /**
-             * Clear Api Key
-             * @default false
-             */
-            clear_api_key: boolean;
-            /** Model Id */
-            model_id?: string | null;
-            /** Reasoning Effort */
-            reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
         };
         /**
          * NodePosition
@@ -1032,7 +797,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "ready" | "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            status: "pending" | "ready" | "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
             /**
              * Attempt Count
              * @default 0
@@ -1057,36 +822,6 @@ export interface components {
             finished_at?: string | null;
         };
         /**
-         * PendingQuestion
-         * @description 等待用户回答的 ask_user 问题。
-         */
-        PendingQuestion: {
-            /** Id */
-            id: string;
-            /** Run Id */
-            run_id: string;
-            /** Node Run Id */
-            node_run_id: string;
-            /** Attempt Id */
-            attempt_id: string;
-            /** Question */
-            question: string;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "pending" | "answered" | "canceled";
-            /** Answer */
-            answer?: string | null;
-            /**
-             * Asked At
-             * Format: date-time
-             */
-            asked_at?: string;
-            /** Answered At */
-            answered_at?: string | null;
-        };
-        /**
          * PlatformCatalog
          * @description 返回两个固定平台的设置列表。
          */
@@ -1103,7 +838,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "codex" | "deepseek_harness";
+            platform: "claude_code" | "codex";
             /** Available */
             available: boolean;
             /**
@@ -1111,21 +846,6 @@ export interface components {
              * @default
              */
             executable_path: string;
-            /**
-             * Config Dir
-             * @default
-             */
-            config_dir: string;
-            /**
-             * Data Dir
-             * @default
-             */
-            data_dir: string;
-            /**
-             * Profile
-             * @default
-             */
-            profile: string;
             /**
              * Version
              * @default
@@ -1143,12 +863,12 @@ export interface components {
              * @default
              */
             model: string;
+            /** Models */
+            models?: string[];
             /**
-             * Protocol
+             * Message
              * @default
              */
-            protocol: string;
-            /** Message */
             message: string;
         };
         /**
@@ -1160,7 +880,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "codex" | "deepseek_harness";
+            platform: "claude_code" | "codex";
             /**
              * Revision
              * @default 0
@@ -1172,25 +892,12 @@ export interface components {
              */
             executable_path: string;
             /**
-             * Config Dir
+             * Default Model
              * @default
              */
-            config_dir: string;
-            /**
-             * Data Dir
-             * @default
-             */
-            data_dir: string;
-            /**
-             * Cwd
-             * @default
-             */
-            cwd: string;
-            /**
-             * Profile
-             * @default
-             */
-            profile: string;
+            default_model: string;
+            /** Models */
+            models?: string[];
             last_test?: components["schemas"]["PlatformTestResult"] | null;
         };
         /**
@@ -1202,7 +909,7 @@ export interface components {
              * Platform
              * @enum {string}
              */
-            platform: "codex" | "deepseek_harness";
+            platform: "claude_code" | "codex";
             /** Revision */
             revision: number;
             /**
@@ -1211,20 +918,10 @@ export interface components {
              */
             executable_path: string;
             /**
-             * Config Dir
+             * Default Model
              * @default
              */
-            config_dir: string;
-            /**
-             * Data Dir
-             * @default
-             */
-            data_dir: string;
-            /**
-             * Cwd
-             * @default
-             */
-            cwd: string;
+            default_model: string;
         };
         /**
          * PlatformTestResult
@@ -1295,7 +992,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "skills" | "mcp" | "prompts" | "models";
+            kind: "skills" | "prompts";
             /** Name */
             name: string;
             /**
@@ -1327,20 +1024,6 @@ export interface components {
             config: {
                 [key: string]: unknown;
             };
-            /** Secret Refs */
-            secret_refs?: {
-                [key: string]: string;
-            };
-            last_check?: components["schemas"]["CheckResult"] | null;
-            /** Model Checks */
-            model_checks?: {
-                [key: string]: components["schemas"]["CheckResult"];
-            };
-            /**
-             * Secret Fields
-             * @description 返回已保存的私密字段名。
-             */
-            readonly secret_fields: string[];
         };
         /**
          * Run
@@ -1361,7 +1044,23 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
+            /**
+             * Workspace Path
+             * @default
+             */
+            workspace_path: string;
+            /**
+             * Workspace Mode
+             * @default worktree
+             * @enum {string}
+             */
+            workspace_mode: "worktree" | "shared";
+            /**
+             * Workspace Branch
+             * @default
+             */
+            workspace_branch: string;
             /**
              * Created At
              * Format: date-time
@@ -1399,7 +1098,9 @@ export interface components {
             messages: components["schemas"]["Message"][];
             /** Artifacts */
             artifacts: components["schemas"]["Artifact"][];
-            pending_question?: components["schemas"]["PendingQuestion"] | null;
+            /** Requests */
+            requests?: components["schemas"]["RuntimeRequest"][];
+            pending_request?: components["schemas"]["RuntimeRequest"] | null;
         };
         /**
          * RunSummary
@@ -1416,7 +1117,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
             /**
              * Created At
              * Format: date-time
@@ -1426,16 +1127,87 @@ export interface components {
             finished_at?: string | null;
         };
         /**
-         * SavedModelProbeRequest
-         * @description 已保存版本的测试请求。
+         * RunningEvent
+         * @description 试运行进行中的 SSE 事件。
          */
-        SavedModelProbeRequest: {
-            /** Revision */
-            revision: number;
-            /** Model Id */
-            model_id: string;
-            /** Reasoning Effort */
-            reasoning_effort?: ("off" | "minimal" | "low" | "medium" | "high" | "xhigh") | null;
+        RunningEvent: {
+            /**
+             * Status
+             * @default running
+             * @constant
+             */
+            status: "running";
+            /**
+             * Message
+             * @default 正在启动隔离试运行…
+             */
+            message: string;
+        };
+        /**
+         * RuntimeOption
+         * @description 运行时请求中的一个选项。
+         */
+        RuntimeOption: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /**
+         * RuntimeRequest
+         * @description 等待用户处理的问题或权限请求。
+         */
+        RuntimeRequest: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /** Attempt Id */
+            attempt_id: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "question" | "permission";
+            /** Prompt */
+            prompt: string;
+            /** Options */
+            options?: components["schemas"]["RuntimeOption"][];
+            /**
+             * Multiple
+             * @default false
+             */
+            multiple: boolean;
+            /**
+             * Allow Custom
+             * @default true
+             */
+            allow_custom: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "answered" | "canceled";
+            /** Answer */
+            answer?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Answered At */
+            answered_at?: string | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -1485,6 +1257,17 @@ export interface components {
              * Format: date-time
              */
             updated_at?: string;
+            /**
+             * Workspace Path
+             * @default
+             */
+            workspace_path: string;
+            /**
+             * Workspace Mode
+             * @default worktree
+             * @enum {string}
+             */
+            workspace_mode: "worktree" | "shared";
             /** Nodes */
             nodes: components["schemas"]["AgentNode"][];
             /** Edges */
@@ -1504,6 +1287,17 @@ export interface components {
             description: string;
             /** Revision */
             revision?: number | null;
+            /**
+             * Workspace Path
+             * @default
+             */
+            workspace_path: string;
+            /**
+             * Workspace Mode
+             * @default worktree
+             * @enum {string}
+             */
+            workspace_mode: "worktree" | "shared";
             /** Nodes */
             nodes: components["schemas"]["AgentNode"][];
             /** Edges */
@@ -1789,139 +1583,6 @@ export interface operations {
             };
         };
     };
-    check_api_configurations__kind___resource_id__check_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                kind: string;
-                resource_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    discover_api_model_connections_discover_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelDiscoverRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModelDiscovery"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    draft_test_api_model_connections_test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ModelProbeRequest"];
-            };
-        };
-        responses: {
-            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    saved_test_api_configurations_models__resource_id__test_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                resource_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SavedModelProbeRequest"];
-            };
-        };
-        responses: {
-            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["CheckResult"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_platforms_api_platforms_get: {
         parameters: {
             query?: never;
@@ -2023,13 +1684,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description SSE data 帧中的 JSON 为进行中事件或单个最终结果。 */
+            /** @description SSE data 帧中的 JSON 为进行中事件或最终结果。 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/event-stream": components["schemas"]["CheckRunningEvent"] | components["schemas"]["PlatformTestResult"];
+                    "text/event-stream": components["schemas"]["RunningEvent"] | components["schemas"]["PlatformTestResult"];
                 };
             };
             /** @description Validation Error */
@@ -2351,13 +2012,12 @@ export interface operations {
             };
         };
     };
-    answer_api_runs__run_id__nodes__node_run_id__answer_post: {
+    answer_api_runs__run_id__answer_post: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 run_id: string;
-                node_run_id: string;
             };
             cookie?: never;
         };
@@ -2366,6 +2026,37 @@ export interface operations {
                 "application/json": components["schemas"]["AnswerRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuntimeRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_api_runs__run_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

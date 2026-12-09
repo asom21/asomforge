@@ -255,7 +255,7 @@
           "configurations"
         ],
         "summary": "Set Enabled",
-        "description": "切换资源启用状态并清除旧检查结果。",
+        "description": "按 revision 切换资源启用状态。",
         "operationId": "set_enabled_api_configurations__kind___resource_id__patch",
         "parameters": [
           {
@@ -315,7 +315,7 @@
           "configurations"
         ],
         "summary": "Delete Resource",
-        "description": "删除配置及其关联的私密值。",
+        "description": "删除配置资源及其 Skill 文件。",
         "operationId": "delete_resource_api_configurations__kind___resource_id__delete",
         "parameters": [
           {
@@ -379,213 +379,6 @@
             "content": {
               "application/json": {
                 "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/configurations/{kind}/{resource_id}/check": {
-      "post": {
-        "summary": "Check",
-        "description": "校验类型并启动单次检查事件流。",
-        "operationId": "check_api_configurations__kind___resource_id__check_post",
-        "parameters": [
-          {
-            "name": "kind",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Kind"
-            }
-          },
-          {
-            "name": "resource_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Resource Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CheckRunningEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CheckResult"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/model-connections/discover": {
-      "post": {
-        "tags": [
-          "model-connections"
-        ],
-        "summary": "Discover",
-        "description": "发现端点模型；客户端断开时取消请求。",
-        "operationId": "discover_api_model_connections_discover_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModelDiscoverRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelDiscovery"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/model-connections/test": {
-      "post": {
-        "tags": [
-          "model-connections"
-        ],
-        "summary": "Draft Test",
-        "description": "对未保存的模型连接草稿执行文本测试。",
-        "operationId": "draft_test_api_model_connections_test_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ModelProbeRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CheckRunningEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CheckResult"
-                    }
-                  ]
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/configurations/models/{resource_id}/test": {
-      "post": {
-        "tags": [
-          "model-connections"
-        ],
-        "summary": "Saved Test",
-        "description": "对指定保存版本的模型执行文本测试。",
-        "operationId": "saved_test_api_configurations_models__resource_id__test_post",
-        "parameters": [
-          {
-            "name": "resource_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Resource Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SavedModelProbeRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
-            "content": {
-              "text/event-stream": {
-                "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CheckRunningEvent"
-                    },
-                    {
-                      "$ref": "#/components/schemas/CheckResult"
-                    }
-                  ]
-                }
               }
             }
           },
@@ -758,13 +551,13 @@
         ],
         "responses": {
           "200": {
-            "description": "SSE data 帧中的 JSON 为进行中事件或单个最终结果。",
+            "description": "SSE data 帧中的 JSON 为进行中事件或最终结果。",
             "content": {
               "text/event-stream": {
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/CheckRunningEvent"
+                      "$ref": "#/components/schemas/RunningEvent"
                     },
                     {
                       "$ref": "#/components/schemas/PlatformTestResult"
@@ -1233,14 +1026,14 @@
         }
       }
     },
-    "/api/runs/{run_id}/nodes/{node_run_id}/answer": {
+    "/api/runs/{run_id}/answer": {
       "post": {
         "tags": [
           "runs"
         ],
         "summary": "Answer",
-        "description": "回答节点的 ask_user 问题。",
-        "operationId": "answer_api_runs__run_id__nodes__node_run_id__answer_post",
+        "description": "回答 CLI 会话的提问或权限请求。",
+        "operationId": "answer_api_runs__run_id__answer_post",
         "parameters": [
           {
             "name": "run_id",
@@ -1249,15 +1042,6 @@
             "schema": {
               "type": "string",
               "title": "Run Id"
-            }
-          },
-          {
-            "name": "node_run_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "title": "Node Run Id"
             }
           }
         ],
@@ -1271,6 +1055,49 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeRequest"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/runs/{run_id}/resume": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Resume",
+        "description": "用原生会话 ID 恢复已中断的运行。",
+        "operationId": "resume_api_runs__run_id__resume_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          }
+        ],
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -1475,20 +1302,24 @@
             "minLength": 1,
             "title": "Name"
           },
-          "description": {
+          "platform": {
             "type": "string",
-            "title": "Description",
-            "default": ""
+            "enum": [
+              "claude_code",
+              "codex"
+            ],
+            "title": "Platform",
+            "default": "codex"
           },
           "prompt": {
             "type": "string",
             "minLength": 1,
             "title": "Prompt"
           },
-          "model_id": {
+          "model": {
             "type": "string",
-            "minLength": 1,
-            "title": "Model Id"
+            "title": "Model",
+            "default": ""
           },
           "skill_ids": {
             "items": {
@@ -1497,17 +1328,19 @@
             "type": "array",
             "title": "Skill Ids"
           },
-          "mcp_ids": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Mcp Ids"
+          "permission_mode": {
+            "type": "string",
+            "enum": [
+              "approval",
+              "full_auto"
+            ],
+            "title": "Permission Mode",
+            "default": "approval"
           },
           "allow_questions": {
             "type": "boolean",
             "title": "Allow Questions",
-            "default": false
+            "default": true
           },
           "position": {
             "$ref": "#/components/schemas/NodePosition"
@@ -1518,27 +1351,54 @@
         "required": [
           "id",
           "name",
-          "prompt",
-          "model_id"
+          "prompt"
         ],
         "title": "AgentNode",
         "description": "画布中的一个 Agent 节点。"
       },
       "AnswerRequest": {
         "properties": {
-          "answer": {
+          "request_id": {
             "type": "string",
             "minLength": 1,
-            "title": "Answer"
+            "title": "Request Id"
+          },
+          "answers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Answers"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "default": ""
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "allow",
+                  "deny",
+                  "allow_for_session"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action"
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "answer"
+          "request_id"
         ],
         "title": "AnswerRequest",
-        "description": "回答待回答问题的请求。"
+        "description": "回答运行时问题或权限请求的请求。"
       },
       "Artifact": {
         "properties": {
@@ -1625,15 +1485,21 @@
             "type": "integer",
             "title": "Attempt No"
           },
-          "thread_id": {
+          "platform": {
             "type": "string",
-            "title": "Thread Id"
+            "title": "Platform"
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
+            "default": ""
           },
           "status": {
             "type": "string",
             "enum": [
               "running",
               "waiting_input",
+              "interrupted",
               "succeeded",
               "failed",
               "canceled"
@@ -1685,7 +1551,7 @@
           "id",
           "node_run_id",
           "attempt_no",
-          "thread_id",
+          "platform",
           "status"
         ],
         "title": "Attempt",
@@ -1704,9 +1570,7 @@
             "propertyNames": {
               "enum": [
                 "skills",
-                "mcp",
-                "prompts",
-                "models"
+                "prompts"
               ]
             },
             "type": "object",
@@ -1728,91 +1592,6 @@
         ],
         "title": "Catalog",
         "description": "描述配置目录、资源计数和固定平台。"
-      },
-      "CheckResult": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "passed",
-              "limited",
-              "failed"
-            ],
-            "title": "Status"
-          },
-          "code": {
-            "type": "string",
-            "title": "Code"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message"
-          },
-          "details": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EmptyCheckDetails"
-              },
-              {
-                "$ref": "#/components/schemas/McpCheckDetails"
-              },
-              {
-                "$ref": "#/components/schemas/ModelCheckDetails"
-              }
-            ],
-            "title": "Details"
-          },
-          "resource_id": {
-            "type": "string",
-            "title": "Resource Id"
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Revision"
-          },
-          "cwd": {
-            "type": "string",
-            "title": "Cwd"
-          },
-          "checked_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Checked At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "status",
-          "code",
-          "message",
-          "resource_id",
-          "revision",
-          "cwd",
-          "checked_at"
-        ],
-        "title": "CheckResult",
-        "description": "关联资源版本的完整检查结果。"
-      },
-      "CheckRunningEvent": {
-        "properties": {
-          "status": {
-            "type": "string",
-            "const": "running",
-            "title": "Status",
-            "default": "running"
-          },
-          "message": {
-            "type": "string",
-            "title": "Message",
-            "default": "正在连接并检查配置…"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "CheckRunningEvent",
-        "description": "检查进行中的 SSE 事件。"
       },
       "Draft": {
         "properties": {
@@ -1853,13 +1632,6 @@
               }
             ],
             "title": "Revision"
-          },
-          "clear_secrets": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Clear Secrets"
           }
         },
         "additionalProperties": false,
@@ -1897,13 +1669,6 @@
         ],
         "title": "Edge",
         "description": "节点之间的依赖和产物交接。"
-      },
-      "EmptyCheckDetails": {
-        "properties": {},
-        "additionalProperties": false,
-        "type": "object",
-        "title": "EmptyCheckDetails",
-        "description": "表示没有额外详情的检查结果。"
       },
       "EnabledChange": {
         "properties": {
@@ -2111,67 +1876,6 @@
         "title": "ImportResults",
         "description": "包装批量导入结果。"
       },
-      "McpCheckDetails": {
-        "properties": {
-          "transport": {
-            "type": "string",
-            "enum": [
-              "stdio",
-              "http",
-              "sse"
-            ],
-            "title": "Transport"
-          },
-          "protocol": {
-            "type": "string",
-            "title": "Protocol"
-          },
-          "tools": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Tools"
-          },
-          "resources": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resources"
-          },
-          "prompts": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "minimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Prompts"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "transport",
-          "protocol"
-        ],
-        "title": "McpCheckDetails",
-        "description": "记录 MCP 协议、能力数量等发现结果。"
-      },
       "Message": {
         "properties": {
           "id": {
@@ -2265,360 +1969,6 @@
         "title": "Message",
         "description": "节点执行中的一条消息。"
       },
-      "ModelCheckDetails": {
-        "properties": {
-          "response_preview": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 240
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Response Preview"
-          },
-          "mode": {
-            "type": "string",
-            "const": "generation",
-            "title": "Mode",
-            "default": "generation"
-          },
-          "model_id": {
-            "type": "string",
-            "title": "Model Id"
-          },
-          "latency_ms": {
-            "type": "integer",
-            "minimum": 0.0,
-            "title": "Latency Ms"
-          },
-          "persisted": {
-            "type": "boolean",
-            "title": "Persisted"
-          },
-          "model_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model Name"
-          },
-          "reasoning_effort": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reasoning Effort"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "model_id",
-          "latency_ms",
-          "persisted"
-        ],
-        "title": "ModelCheckDetails",
-        "description": "记录模型测试的生成元数据。"
-      },
-      "ModelConfig": {
-        "properties": {
-          "protocol": {
-            "type": "string",
-            "enum": [
-              "openai-chat-completions",
-              "openai-responses",
-              "anthropic-messages"
-            ],
-            "title": "Protocol",
-            "default": "openai-chat-completions"
-          },
-          "base_url": {
-            "type": "string",
-            "maxLength": 2083,
-            "minLength": 1,
-            "format": "uri",
-            "title": "Base Url"
-          },
-          "api_key": {
-            "type": "string",
-            "title": "Api Key",
-            "default": ""
-          },
-          "output_token_field": {
-            "type": "string",
-            "enum": [
-              "max_completion_tokens",
-              "max_tokens"
-            ],
-            "title": "Output Token Field",
-            "default": "max_completion_tokens"
-          },
-          "models": {
-            "items": {
-              "$ref": "#/components/schemas/ModelEntry"
-            },
-            "type": "array",
-            "title": "Models"
-          },
-          "default_model_id": {
-            "type": "string",
-            "title": "Default Model Id",
-            "default": ""
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "base_url"
-        ],
-        "title": "ModelConfig",
-        "description": "描述一个模型连接的协议、地址和目录。"
-      },
-      "ModelDiscoverRequest": {
-        "properties": {
-          "config": {
-            "$ref": "#/components/schemas/ModelConfig"
-          },
-          "resource_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resource Id"
-          },
-          "revision": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revision"
-          },
-          "clear_api_key": {
-            "type": "boolean",
-            "title": "Clear Api Key",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "config"
-        ],
-        "title": "ModelDiscoverRequest",
-        "description": "模型发现请求，可引用已保存凭据。"
-      },
-      "ModelDiscovery": {
-        "properties": {
-          "models": {
-            "items": {
-              "$ref": "#/components/schemas/ModelEntry"
-            },
-            "type": "array",
-            "title": "Models"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "models"
-        ],
-        "title": "ModelDiscovery",
-        "description": "模型发现结果。"
-      },
-      "ModelEntry": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          },
-          "context_window": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Context Window"
-          },
-          "max_output_tokens": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Max Output Tokens"
-          },
-          "input_modalities": {
-            "items": {
-              "type": "string",
-              "enum": [
-                "text",
-                "image"
-              ]
-            },
-            "type": "array",
-            "title": "Input Modalities"
-          },
-          "reasoning_efforts": {
-            "anyOf": [
-              {
-                "type": "boolean",
-                "const": false
-              },
-              {
-                "additionalProperties": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "propertyNames": {
-                  "enum": [
-                    "off",
-                    "minimal",
-                    "low",
-                    "medium",
-                    "high",
-                    "xhigh"
-                  ]
-                },
-                "type": "object"
-              }
-            ],
-            "title": "Reasoning Efforts",
-            "default": false
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "title": "ModelEntry",
-        "description": "描述单个模型的目录能力。"
-      },
-      "ModelProbeRequest": {
-        "properties": {
-          "config": {
-            "$ref": "#/components/schemas/ModelConfig"
-          },
-          "resource_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Resource Id"
-          },
-          "revision": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "exclusiveMinimum": 0.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revision"
-          },
-          "clear_api_key": {
-            "type": "boolean",
-            "title": "Clear Api Key",
-            "default": false
-          },
-          "model_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Model Id"
-          },
-          "reasoning_effort": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reasoning Effort"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "config"
-        ],
-        "title": "ModelProbeRequest",
-        "description": "草稿测试请求，指定模型和推理档位。"
-      },
       "NodePosition": {
         "properties": {
           "x": {
@@ -2667,6 +2017,7 @@
               "ready",
               "running",
               "waiting_input",
+              "interrupted",
               "succeeded",
               "failed",
               "canceled"
@@ -2764,79 +2115,6 @@
         "title": "NodeRun",
         "description": "某个节点在一次 Run 中的执行记录。"
       },
-      "PendingQuestion": {
-        "properties": {
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "run_id": {
-            "type": "string",
-            "title": "Run Id"
-          },
-          "node_run_id": {
-            "type": "string",
-            "title": "Node Run Id"
-          },
-          "attempt_id": {
-            "type": "string",
-            "title": "Attempt Id"
-          },
-          "question": {
-            "type": "string",
-            "title": "Question"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "pending",
-              "answered",
-              "canceled"
-            ],
-            "title": "Status"
-          },
-          "answer": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answer"
-          },
-          "asked_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Asked At"
-          },
-          "answered_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Answered At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "run_id",
-          "node_run_id",
-          "attempt_id",
-          "question",
-          "status"
-        ],
-        "title": "PendingQuestion",
-        "description": "等待用户回答的 ask_user 问题。"
-      },
       "PlatformCatalog": {
         "properties": {
           "platforms": {
@@ -2860,8 +2138,8 @@
           "platform": {
             "type": "string",
             "enum": [
-              "codex",
-              "deepseek_harness"
+              "claude_code",
+              "codex"
             ],
             "title": "Platform"
           },
@@ -2872,21 +2150,6 @@
           "executable_path": {
             "type": "string",
             "title": "Executable Path",
-            "default": ""
-          },
-          "config_dir": {
-            "type": "string",
-            "title": "Config Dir",
-            "default": ""
-          },
-          "data_dir": {
-            "type": "string",
-            "title": "Data Dir",
-            "default": ""
-          },
-          "profile": {
-            "type": "string",
-            "title": "Profile",
             "default": ""
           },
           "version": {
@@ -2915,22 +2178,24 @@
             "title": "Model",
             "default": ""
           },
-          "protocol": {
-            "type": "string",
-            "title": "Protocol",
-            "default": ""
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
           },
           "message": {
             "type": "string",
-            "title": "Message"
+            "title": "Message",
+            "default": ""
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
           "platform",
-          "available",
-          "message"
+          "available"
         ],
         "title": "PlatformDetection",
         "description": "记录平台安装、认证与模型摘要。"
@@ -2940,8 +2205,8 @@
           "platform": {
             "type": "string",
             "enum": [
-              "codex",
-              "deepseek_harness"
+              "claude_code",
+              "codex"
             ],
             "title": "Platform"
           },
@@ -2956,25 +2221,17 @@
             "title": "Executable Path",
             "default": ""
           },
-          "config_dir": {
+          "default_model": {
             "type": "string",
-            "title": "Config Dir",
+            "title": "Default Model",
             "default": ""
           },
-          "data_dir": {
-            "type": "string",
-            "title": "Data Dir",
-            "default": ""
-          },
-          "cwd": {
-            "type": "string",
-            "title": "Cwd",
-            "default": ""
-          },
-          "profile": {
-            "type": "string",
-            "title": "Profile",
-            "default": ""
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
           },
           "last_test": {
             "anyOf": [
@@ -3000,8 +2257,8 @@
           "platform": {
             "type": "string",
             "enum": [
-              "codex",
-              "deepseek_harness"
+              "claude_code",
+              "codex"
             ],
             "title": "Platform"
           },
@@ -3015,19 +2272,9 @@
             "title": "Executable Path",
             "default": ""
           },
-          "config_dir": {
+          "default_model": {
             "type": "string",
-            "title": "Config Dir",
-            "default": ""
-          },
-          "data_dir": {
-            "type": "string",
-            "title": "Data Dir",
-            "default": ""
-          },
-          "cwd": {
-            "type": "string",
-            "title": "Cwd",
+            "title": "Default Model",
             "default": ""
           }
         },
@@ -3126,9 +2373,7 @@
             "type": "string",
             "enum": [
               "skills",
-              "mcp",
-              "prompts",
-              "models"
+              "prompts"
             ],
             "title": "Kind"
           },
@@ -3165,39 +2410,6 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Config"
-          },
-          "secret_refs": {
-            "additionalProperties": {
-              "type": "string"
-            },
-            "type": "object",
-            "title": "Secret Refs"
-          },
-          "last_check": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CheckResult"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "model_checks": {
-            "additionalProperties": {
-              "$ref": "#/components/schemas/CheckResult"
-            },
-            "type": "object",
-            "title": "Model Checks"
-          },
-          "secret_fields": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Secret Fields",
-            "description": "返回已保存的私密字段名。",
-            "readOnly": true
           }
         },
         "additionalProperties": false,
@@ -3206,8 +2418,7 @@
           "id",
           "kind",
           "name",
-          "config",
-          "secret_fields"
+          "config"
         ],
         "title": "Resource",
         "description": "保存到本机的配置资源。"
@@ -3239,11 +2450,31 @@
             "enum": [
               "running",
               "waiting_input",
+              "interrupted",
               "succeeded",
               "failed",
               "canceled"
             ],
             "title": "Status"
+          },
+          "workspace_path": {
+            "type": "string",
+            "title": "Workspace Path",
+            "default": ""
+          },
+          "workspace_mode": {
+            "type": "string",
+            "enum": [
+              "worktree",
+              "shared"
+            ],
+            "title": "Workspace Mode",
+            "default": "worktree"
+          },
+          "workspace_branch": {
+            "type": "string",
+            "title": "Workspace Branch",
+            "default": ""
           },
           "created_at": {
             "type": "string",
@@ -3370,10 +2601,17 @@
             "type": "array",
             "title": "Artifacts"
           },
-          "pending_question": {
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeRequest"
+            },
+            "type": "array",
+            "title": "Requests"
+          },
+          "pending_request": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/PendingQuestion"
+                "$ref": "#/components/schemas/RuntimeRequest"
               },
               {
                 "type": "null"
@@ -3411,6 +2649,7 @@
             "enum": [
               "running",
               "waiting_input",
+              "interrupted",
               "succeeded",
               "failed",
               "canceled"
@@ -3447,45 +2686,153 @@
         "title": "RunSummary",
         "description": "工作区任务列表使用的运行摘要。"
       },
-      "SavedModelProbeRequest": {
+      "RunningEvent": {
         "properties": {
-          "revision": {
-            "type": "integer",
-            "exclusiveMinimum": 0.0,
-            "title": "Revision"
-          },
-          "model_id": {
+          "status": {
             "type": "string",
-            "title": "Model Id"
+            "const": "running",
+            "title": "Status",
+            "default": "running"
           },
-          "reasoning_effort": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "off",
-                  "minimal",
-                  "low",
-                  "medium",
-                  "high",
-                  "xhigh"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reasoning Effort"
+          "message": {
+            "type": "string",
+            "title": "Message",
+            "default": "正在启动隔离试运行…"
+          }
+        },
+        "type": "object",
+        "title": "RunningEvent",
+        "description": "试运行进行中的 SSE 事件。"
+      },
+      "RuntimeOption": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
           }
         },
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "revision",
-          "model_id"
+          "id",
+          "label"
         ],
-        "title": "SavedModelProbeRequest",
-        "description": "已保存版本的测试请求。"
+        "title": "RuntimeOption",
+        "description": "运行时请求中的一个选项。"
+      },
+      "RuntimeRequest": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "node_run_id": {
+            "type": "string",
+            "title": "Node Run Id"
+          },
+          "attempt_id": {
+            "type": "string",
+            "title": "Attempt Id"
+          },
+          "request_id": {
+            "type": "string",
+            "title": "Request Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "permission"
+            ],
+            "title": "Kind"
+          },
+          "prompt": {
+            "type": "string",
+            "title": "Prompt"
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/RuntimeOption"
+            },
+            "type": "array",
+            "title": "Options"
+          },
+          "multiple": {
+            "type": "boolean",
+            "title": "Multiple",
+            "default": false
+          },
+          "allow_custom": {
+            "type": "boolean",
+            "title": "Allow Custom",
+            "default": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "answered",
+              "canceled"
+            ],
+            "title": "Status"
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "answered_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answered At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "run_id",
+          "node_run_id",
+          "attempt_id",
+          "request_id",
+          "kind",
+          "prompt",
+          "status"
+        ],
+        "title": "RuntimeRequest",
+        "description": "等待用户处理的问题或权限请求。"
       },
       "ValidationError": {
         "properties": {
@@ -3566,6 +2913,20 @@
             "format": "date-time",
             "title": "Updated At"
           },
+          "workspace_path": {
+            "type": "string",
+            "title": "Workspace Path",
+            "default": ""
+          },
+          "workspace_mode": {
+            "type": "string",
+            "enum": [
+              "worktree",
+              "shared"
+            ],
+            "title": "Workspace Mode",
+            "default": "worktree"
+          },
           "nodes": {
             "items": {
               "$ref": "#/components/schemas/AgentNode"
@@ -3614,6 +2975,20 @@
               }
             ],
             "title": "Revision"
+          },
+          "workspace_path": {
+            "type": "string",
+            "title": "Workspace Path",
+            "default": ""
+          },
+          "workspace_mode": {
+            "type": "string",
+            "enum": [
+              "worktree",
+              "shared"
+            ],
+            "title": "Workspace Mode",
+            "default": "worktree"
           },
           "nodes": {
             "items": {

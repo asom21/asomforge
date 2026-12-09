@@ -1,10 +1,10 @@
-// 编辑资源配置与私密字段，处理保存和未保存内容提醒。
+// 编辑 Skill 与 Prompt 配置，处理保存和未保存内容提醒。
 import { useEffect, useState, type FormEvent } from 'react';
-import { Code2, File, LockKeyhole, Save, X } from 'lucide-react';
+import { File, Save, X } from 'lucide-react';
 import { api, errorMessage, type Resource } from '../../api/client';
 import { Modal } from '../../components/Modal';
 import { ConfigurationFields, Field } from './forms/ConfigurationFields';
-import { configFromValues, initialValues, makeDraft, type FormKind } from './forms/values';
+import { initialValues, makeDraft, type FormKind } from './forms/values';
 import { categories } from './catalog';
 
 export function ResourceEditor({
@@ -16,18 +16,14 @@ export function ResourceEditor({
   kind: FormKind;
   resource?: Resource;
   onClose: () => void;
-  onSaved: (resource: Resource) => void;
+  onSaved: () => void;
 }) {
   const [values, setValues] = useState(() => initialValues(kind, resource));
   const [baseline] = useState(() => JSON.stringify(values));
-  const [clear, setClear] = useState<string[]>([]);
-  const [jsonMode, setJsonMode] = useState(false);
-  const [rawJson, setRawJson] = useState('');
-  const [jsonDirty, setJsonDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [files, setFiles] = useState<{ path: string; size: number }[]>([]);
-  const dirty = JSON.stringify(values) !== baseline || clear.length > 0 || jsonDirty;
+  const dirty = JSON.stringify(values) !== baseline;
   const title = categories.find((item) => item.key === kind)!.title;
   const promptVariables = [
     ...new Set([...values.content.matchAll(/{{\s*([A-Za-z_]\w*)\s*}}/g)].map((match) => match[1])),
@@ -55,38 +51,14 @@ export function ResourceEditor({
     setBusy(true);
     setError('');
     try {
-      const saved = await api.save(
-        kind,
-        makeDraft(kind, values, resource, clear, jsonMode ? rawJson : undefined),
-        resource?.id,
-      );
-      onSaved(saved);
+      await api.save(kind, makeDraft(values, resource), resource?.id);
+      onSaved();
     } catch (error) {
       setError(errorMessage(error));
     } finally {
       setBusy(false);
     }
   }
-  const toggleJson = () => {
-    try {
-      if (jsonMode) {
-        const config = JSON.parse(rawJson);
-        setValues(
-          initialValues('mcp', {
-            name: values.name,
-            description: values.description,
-            config,
-          }),
-        );
-      } else {
-        setRawJson(JSON.stringify(configFromValues(kind, values), null, 2));
-      }
-      setJsonMode(!jsonMode);
-      setError('');
-    } catch {
-      setError('JSON 格式不正确，请先修正后切换');
-    }
-  };
   return (
     <Modal
       onClose={close}
@@ -127,33 +99,12 @@ export function ResourceEditor({
           )}
           <div className="section-label">
             <h3>配置内容</h3>
-            {kind === 'mcp' && (
-              <button type="button" className="text-button" onClick={toggleJson}>
-                <Code2 size={15} />
-                {jsonMode ? '表单编辑' : 'JSON 编辑'}
-              </button>
-            )}
           </div>
-          {jsonMode ? (
-            <Field label="MCP 服务定义" hint="此处填写单个服务对象；批量 mcpServers 请使用导入。">
-              <textarea
-                className="code-input"
-                rows={17}
-                value={rawJson}
-                spellCheck={false}
-                onChange={(e) => {
-                  setRawJson(e.target.value);
-                  setJsonDirty(true);
-                }}
-              />
-            </Field>
-          ) : (
-            <ConfigurationFields
-              kind={kind}
-              values={values}
-              set={(key, value) => setValues({ ...values, [key]: value })}
-            />
-          )}
+          <ConfigurationFields
+            kind={kind}
+            values={values}
+            set={(key, value) => setValues({ ...values, [key]: value })}
+          />
           {kind === 'prompts' && (
             <div className="prompt-variable-preview" aria-live="polite">
               <span>正文变量</span>
@@ -163,30 +114,6 @@ export function ResourceEditor({
                 <small>无</small>
               )}
             </div>
-          )}
-          {!!resource?.secret_fields.length && (
-            <details className="secret-options">
-              <summary>
-                <LockKeyhole size={14} /> 已保存的私密字段
-              </summary>
-              <p>勾选后将在本次保存时清除。删除环境变量或请求头的键，也会移除对应值。</p>
-              {resource.secret_fields.map((name) => (
-                <label className="checkbox-row" key={name}>
-                  <input
-                    type="checkbox"
-                    checked={clear.includes(name)}
-                    onChange={(e) =>
-                      setClear(
-                        e.target.checked
-                          ? [...clear, name]
-                          : clear.filter((field) => field !== name),
-                      )
-                    }
-                  />
-                  清除 {name}
-                </label>
-              ))}
-            </details>
           )}
           {!!files.length && (
             <section className="file-list">

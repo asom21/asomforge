@@ -2,7 +2,7 @@
 
 <!-- 记录第一版自执行 Agent、LangGraph 节点运行时与运行记录存储的决策。 -->
 
-- 状态：已采纳并实现基础闭环；节点运行时已由 [ADR 0003](./0003-deep-agents-runtime.md) 更新
+- 状态：已被 [ADR 0005](./0005-cli-agent-control-plane.md) 取代；历史记录保留
 - 日期：2026-12-01
 - 影响范围：执行引擎、运行记录、Workflow 存储、模型与 MCP 接入
 
