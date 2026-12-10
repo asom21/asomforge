@@ -8,7 +8,7 @@
 
 当前已实现配置中心前后端和线性 Workflow 执行：Skill、Prompt 可管理、导入和启停；Claude Code 与 Codex 平台可检测、保存默认模型并执行隔离试运行；运行工作区提供 React Flow 画布、项目工作区绑定、每次 Run 一个 git worktree、CLI 原生会话、提问与权限审批、SQLite 运行记录和 SSE。应用停止时运行标记为中断，重启后使用 CLI 原生会话 ID 手动恢复。定时调度、条件/并行链路和自动恢复尚未实现。
 
-配置中心只保留 Skill、Prompt 和运行平台三个分类。MCP、Tool 与全局大模型资源已删除，不做兼容迁移；模型候选由平台适配器声明，认证由各 CLI 自己管理。
+配置中心保留 Skill、Prompt 和运行平台三个可用分类，并提供尚未实现的插件占位入口。MCP、Tool 与全局大模型资源已删除，不做兼容迁移；模型候选由平台适配器声明，认证由各 CLI 自己管理。
 
 ## 项目资料
 
@@ -28,11 +28,25 @@
 AsomForge/
 ├── README.md
 ├── AGENTS.md
-├── .gitignore
-├── .editorconfig
-├── AsomForge-项目介绍.md
-├── AsomForge-项目说明与架构设计.md
-├── frontend/                 # TypeScript 前端
+├── server/                   # Python 应用根
+│   ├── pyproject.toml        # Python 项目与检查工具配置
+│   ├── uv.lock               # 后端依赖锁文件
+│   ├── openapi.json          # 后端导出的接口契约
+│   ├── src/asomforge/
+│   │   ├── main.py           # 组合根：组装注入
+│   │   ├── configuration/    # 配置中心模块
+│   │   │   ├── resources/    # Skill 与 Prompt 契约和用例
+│   │   │   ├── platforms/    # 平台设置、模型候选与试运行
+│   │   │   ├── imports/      # 导入解析、Skill 包与提交
+│   │   │   ├── errors.py
+│   │   │   └── ports.py
+│   │   ├── workflow/         # Workflow 定义、文件存储与线性校验
+│   │   ├── runner/           # Run/NodeRun/Attempt、工作区、SQLite、事件与产物
+│   │   ├── infrastructure/   # 文件仓储与平台设置存储
+│   │   ├── adapters/         # Claude Agent SDK 与 Codex app-server 适配器
+│   │   └── server/routes/    # HTTP 与事件接口
+│   └── tests/                # 后端单元与集成测试
+├── ui/                       # TypeScript 前端应用根
 │   ├── README.md
 │   ├── src/
 │   │   ├── app/              # 应用入口与页面组合
@@ -45,24 +59,6 @@ AsomForge/
 │   │   └── types/            # 前端类型与接口类型入口
 │   ├── public/               # 静态资源
 │   └── tests/                # 前端测试
-├── backend/                  # Python 后端
-│   ├── README.md
-│   ├── src/asomforge/
-│   │   ├── main.py           # 组装注入
-│   │   ├── server/routes/    # HTTP 与事件接口
-│   │   ├── configuration/    # 配置中心模块
-│   │   │   ├── resources/    # Skill 与 Prompt 契约和用例
-│   │   │   ├── platforms/    # 平台设置、模型候选与试运行
-│   │   │   ├── imports/      # 导入解析、Skill 包与提交
-│   │   │   ├── errors.py
-│   │   │   └── ports.py
-│   │   ├── workflow/         # Workflow 定义、文件存储与线性校验
-│   │   ├── runner/           # Run/NodeRun/Attempt、工作区、SQLite、事件与产物
-│   │   ├── infrastructure/   # 文件仓储与平台设置存储
-│   │   └── adapters/         # Claude Agent SDK 与 Codex app-server 适配器
-│   └── tests/
-│       ├── unit/
-│       └── integration/
 ├── doc/                      # 本地数据；除目录说明外不提交
 │   ├── README.md             # 固定目录与保存约定
 │   ├── config/               # 按资源类型保存配置与资源
@@ -92,8 +88,8 @@ AsomForge/
 首次在项目根目录安装依赖：
 
 ```powershell
-pnpm --dir frontend install --frozen-lockfile
-uv sync --project backend --locked --link-mode copy
+pnpm --dir ui install --frozen-lockfile
+uv sync --project server --locked --link-mode copy
 ```
 
 在项目根目录打开两个终端，分别启动服务。
@@ -101,35 +97,57 @@ uv sync --project backend --locked --link-mode copy
 终端一，启动后端：
 
 ```powershell
-uv run --project backend python -m asomforge --port 8001
+uv run --project server python -m asomforge --port 8001
 ```
 
 终端二，启动前端：
 
 ```powershell
-pnpm --dir frontend dev -- --port 5174
+pnpm --dir ui dev -- --port 5174
 ```
 
 浏览器打开 http://127.0.0.1:5174。前端支持热更新，`/api` 请求由 Vite 代理到 http://127.0.0.1:8001；后端接口文档位于 http://127.0.0.1:8001/docs。端口被占用时应调整启动参数，不停止其他本地服务。
 
-两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；修改后端端口时，也需同步调整 frontend/vite.config.ts 中的 API 代理目标。
+两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；修改后端端口时，也需同步调整 ui/vite.config.ts 中的 API 代理目标。
 
 运行事件当前写入 SQLite 并通过 SSE 提供。自托管 Langfuse 部署保留，后续按需从适配器事件转发；未接入时不影响执行。部署与访问方式见 [ADR 0004](./docs/decisions/0004-self-hosted-langfuse-observability.md)。
 
-生产构建可执行 `pnpm --dir frontend build`，构建产物由后端一并提供，此时可直接访问后端地址；该方式不提供前端开发热更新。
+生产构建可执行 `pnpm --dir ui build`，构建产物由后端一并提供，此时可直接访问后端地址；该方式不提供前端开发热更新。
 
 常用验证命令：
 
 ```powershell
-uv run --project backend pytest backend/tests -q
-uv run --project backend ruff check backend/src backend/tests
-pnpm --dir frontend test
-pnpm --dir frontend typecheck
-pnpm --dir frontend format:check
-pnpm --dir frontend build
+uv run --project server pytest server/tests -q
+uv run --project server ruff check server/src server/tests
+uv run --project server ruff format --check server/src server/tests
+pnpm --dir ui test
+pnpm --dir ui typecheck
+pnpm --dir ui format:check
+pnpm --dir ui build
 ```
 
+更新接口后执行 `uv run --project server python -m asomforge.export_openapi`，再执行 `pnpm --dir ui api:generate`；提交 OpenAPI 与生成类型，避免两端手工维护同一份接口结构。
+
 导入格式、检查范围与数据备份见[配置中心使用说明](./docs/configuration-center.md)。
+
+## 接口与数据
+
+| 环境变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| ASOMFORGE_DATA_DIR | 项目 doc/ | 数据根目录；CLI 参数优先 |
+| ASOMFORGE_CHECK_TIMEOUT | 20 | 平台检测与试运行总时限，单位秒 |
+| ASOMFORGE_IMPORT_LIMIT | 16777216 | 导入文件及解压后内容的大小上限，单位字节 |
+| ASOMFORGE_LOG_LEVEL | info | 服务日志等级 |
+
+资源接口在 `/api/configurations/{kind}`，`kind` 只接受 `skills` 和 `prompts`；导入在 `/api/imports/{kind}/preview` 和 `/commit`。平台使用 `/api/platforms` 固定入口：GET 列表、POST `/{platform}/detect` 检测、PUT `/{platform}` 保存、POST `/{platform}/test` 返回 SSE 试运行结果。平台只接受 `claude_code` 和 `codex`。
+
+PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 布尔值和当前 `revision`，只切换启用状态；保留正文和配套文件，过期版本返回 409。
+
+Workflow 接口在 `/api/workflows`；启动和查询运行使用 `/api/workflows/{id}/runs`、`/api/runs/{id}`；运行事件使用 GET `/api/runs/{id}/events`（SSE，支持 Last-Event-ID）；产物正文使用 GET `/api/runs/{id}/artifacts/{artifact_id}`。运行时回答使用 POST `/api/runs/{id}/answer`（请求体包含 `request_id`、`answers`、`text`、`action`），恢复使用 `/resume`，取消和重试分别使用 `/cancel`、`/nodes/{node_run_id}/retry`。
+
+Workflow 保存为 `doc/workflows/<id>.json`；运行记录在 `doc/runs/runs.sqlite3`；产物在 `doc/runs/<run_id>/artifacts/`；每次 Run 的 worktree 在 `doc/workspaces/<run_id>/`。应用启动时把未完成运行标记为 `interrupted`，恢复由用户手动触发。
+
+执行架构见 [ADR 0005](./docs/decisions/0005-cli-agent-control-plane.md)；应用根结构见 [ADR 0006](./docs/decisions/0006-server-ui-app-roots.md)。同一数据根目录只运行一个后端实例。
 
 ## 产品范围
 

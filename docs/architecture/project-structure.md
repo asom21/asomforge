@@ -6,7 +6,7 @@
 
 ## 1. 组织方式
 
-在同一个仓库中维护 TypeScript 前端、Python 后端和设计文档。前后端分别管理工具链；业务概念通过接口和产物契约衔接。
+在同一个仓库中维护 TypeScript 前端、Python 后端和设计文档。前端应用根为 `ui/`，后端应用根为 `server/`，Python 包位于 `server/src/asomforge/`；两者分别管理工具链，业务概念通过接口和产物契约衔接。
 
 此结构服务于用户配置的 Agent 协作链路。配置、画布、运行详情分别是产品能力，不意味着必须拆成三个后端服务。
 
@@ -16,7 +16,7 @@
 
 ```mermaid
 flowchart TB
-    WEB["前端<br/>frontend"] -->|接口请求与事件订阅| API["接口入口<br/>server/routes"]
+    WEB["前端<br/>ui"] -->|接口请求与事件订阅| API["接口入口<br/>server/routes"]
     API --> CONFIG["配置中心<br/>configuration"]
     API --> EXEC["运行控制面<br/>runner"]
     EXEC --> WORKFLOW["画布定义<br/>workflow"]
@@ -26,11 +26,11 @@ flowchart TB
     EXEC --> SESSION["Agent 会话<br/>adapters/claude、adapters/codex"]
 ```
 
-图中箭头表示主要源码依赖方向。`configuration/` 和 `workflow/` 定义资源与画布；`runner/` 推进运行、准备工作区并保存 SQLite 记录；`server/routes/` 是入站适配，`infrastructure/` 和 `adapters/` 是出站适配；具体实现由 main.py 组装注入。执行架构见 [ADR 0005](../decisions/0005-cli-agent-control-plane.md)。
+图中箭头表示主要源码依赖方向。`configuration/` 和 `workflow/` 定义资源与画布；`runner/` 推进运行、准备工作区并保存 SQLite 记录；`server/routes/` 是入站适配，`infrastructure/` 和 `adapters/` 是出站适配；具体实现由 `server/src/asomforge/main.py` 组装注入。执行架构见 [ADR 0005](../decisions/0005-cli-agent-control-plane.md)。
 
 ## 3. 前端组织
 
-`frontend/src/features/` 按用户操作划分：
+`ui/src/features/` 按用户操作划分：
 
 - `configuration/`：Skill、Prompt 的增删改查与导入，运行平台的检测、设置和试运行。
 - `workflows/`：画布、节点和协作链路定义，包含项目工作区与节点权限模式。
@@ -39,6 +39,8 @@ flowchart TB
 `app/` 组织页面，`components/` 承载通用组件，`api/` 封装后端通信，生成接口类型保存在 api/schema.d.ts，types/ 仍预留。
 
 ## 4. 后端组织
+
+`server/` 是 Python 应用根，单一包位于 `server/src/asomforge/`；`asomforge/server/` 是入站适配层，`asomforge/main.py` 是组合根，通过 `uv run --project server python -m asomforge` 启动。以下模块路径均相对 `server/src/asomforge/`。
 
 | 目录 | 负责 | 边界 |
 | --- | --- | --- |

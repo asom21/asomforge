@@ -34,6 +34,6 @@ doc/
 - 原始导入来源保存在 `private/sources/`。本目录不保存模型或 MCP 凭据。
 - 本文件是可提交的目录说明，其余本机数据由项目根目录的 .gitignore 排除。拉取项目后，应用入口按约定创建缺少的数据目录，目录为空不代表已经实现配置能力。
 
-当前配置分类只有 Skill、Prompt 和运行平台。MCP、Tool、全局大模型资源和 DeepSeek Harness 已删除。
+当前配置分类为 Skill、Prompt、运行平台，以及尚未实现的插件占位入口。MCP、Tool、全局大模型资源和 DeepSeek Harness 已删除。
 
 运行记录、运行时请求、工作区和原生会话恢复见 [ADR 0005](../docs/decisions/0005-cli-agent-control-plane.md)；条件/并行链路、调度和自动恢复尚未实现。

@@ -15,7 +15,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 ## 产品边界
 
 - 面向个人本地运行的助手，不建设登录、注册、多用户或租户体系。
-- 配置中心分类为 Skill、Prompt 和运行平台；MCP、Tool 和大模型资源已删除，不再作为顶层配置类型。模型由平台适配器声明，认证由 CLI 管理。运行界面承载画布、节点配置与运行详情。
+- 配置中心可用分类为 Skill、Prompt 和运行平台，并提供尚未实现的插件占位入口；MCP、Tool 和大模型资源已删除，不再作为顶层配置类型。模型由平台适配器声明，认证由 CLI 管理。运行界面承载画布、节点配置与运行详情。
 - 用户定义 Agent 分工及画布上的协作关系，平台负责按定义执行。
 - 后续支持保存多条执行链路并并发运行，同一运行平台可以承载不同 Agent 的执行。配置资源可被多个节点引用，不将平台配置当作某条链路的运行状态或独占标记；并发调度在执行阶段设计。
 - 运行平台只封装 Claude Code 和 Codex 两个 CLI；Claude 使用 Agent SDK，Codex 使用 `codex app-server`。具体接口与版本按适配器实际支持范围验证。
@@ -26,16 +26,16 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - 运行观测先写入 SQLite 事件；自托管 Langfuse 部署保留，按需从适配器事件转发，只经 SSH 隧道访问。观测失败不改变执行结果，不将观测数据上传第三方服务。
 - doc/ 是固定的本地数据根目录，config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
 - 关注常驻服务和并发运行的资源开销，按阶段需要引入依赖；不以减少已确认业务流程来降低实现复杂度。
-- 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；浅灰与白色为底，浅蓝强调，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Claude Code 与 Codex 固定入口。动态效果服务于选中、切换和结果反馈，并支持减少动态效果。
+- 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；白色与浅灰为底，墨色强调，灰色用于悬停与选中，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Claude Code 与 Codex 固定入口。动态效果服务于选中、切换和结果反馈，并支持减少动态效果。
 
 ## 模块约定
 
-- `frontend/` 使用 TypeScript，负责界面和交互；不能成为持久化运行状态的唯一来源。
-- 后端按业务模块建文件夹。一个模块有多个文件时，把契约/类型（`contracts.py`）与行为（`service.py`）分开，适配器再按生命周期拆为 `detect.py`、`smoke.py` 等；文件都放在该模块文件夹内。单文件模块不强行建目录。
-- `backend/src/asomforge/configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
+- `ui/` 使用 TypeScript，负责界面和交互；不能成为持久化运行状态的唯一来源。
+- 后端是 `server/src/asomforge/` 下的单一 Python 包，按业务模块建文件夹。一个模块有多个文件时，把契约/类型（`contracts.py`）与行为（`service.py`）分开，适配器再按生命周期拆为 `detect.py`、`smoke.py` 等；文件都放在该模块文件夹内。单文件模块不强行建目录。
+- `configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
 - `server/routes/` 只负责 HTTP/SSE 输入输出；业务规则放入 `configuration/` 或 `runner/`。
-- `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `main.py` 组装注入。
-- `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`runner/` 管理 Run/NodeRun/Attempt、AgentSession、工作区、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点。
+- `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `server/src/asomforge/main.py` 组装注入。
+- `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`runner/` 管理 Run/NodeRun/Attempt、AgentSession、工作区、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点。以上模块路径均相对 `server/src/asomforge/`。
 - 后续新增模块（新的运行平台或配置类型）沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
 - 平台不实现 Agent 循环、工具循环、上下文压缩或 Skill 运行时；这些能力交给 Claude Code / Codex CLI，自研代码只保留会话、事件、权限和工作区适配。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。
@@ -62,7 +62,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 
 - 提交标题使用 `<type>(<scope>): <中文摘要>`，摘要动词开头、不超过 50 字。
 - 类型使用 `feat`、`fix`、`refactor`、`docs`、`test`、`style`、`chore`、`perf`、`build`、`ci`。
-- 范围使用 `backend`、`frontend`、`docs`、`config`、`deps` 或具体模块名。
+- 范围使用 `server`、`ui`、`docs`、`config`、`deps` 或具体模块名。
 - 正文分条说明“改了什么、为什么、影响范围”，不写“更新代码”这类空泛描述。
 - 一个提交对应一个逻辑变更，不混入无关的格式或依赖改动。
 - 页脚可写 `Refs: #...`；提交前运行与改动相关的检查。
@@ -70,7 +70,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - 示例：
 
 ```text
-refactor(backend): 按模块拆分配置中心
+refactor(server): 按模块拆分配置中心
 
 - 配置中心按 resources/platforms/imports 分文件夹
 - 删除旧平台资源兼容并重新生成接口类型

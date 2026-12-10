@@ -30,20 +30,25 @@ Paperclip 的实现验证了另一条路径：控制平面只负责启动 CLI、
 
 ## 目录结构
 
-后端向 Paperclip 的分层靠拢：
+后端位于 `server/src/asomforge/`，与 `ui/` 应用根平级（目录决策见 [ADR 0006](./0006-server-ui-app-roots.md)）：
 
 ```text
-backend/src/asomforge/
-├── main.py              # 组装注入
-├── server/
-│   └── routes/          # HTTP/SSE 输入输出
-├── adapters/            # Claude、Codex 与进程、平台探测
-│   ├── claude/
-│   └── codex/
-├── runner/              # Run/NodeRun/Attempt、会话、工作区、事件、产物
-├── configuration/       # Skill、Prompt、平台资源与检查
-├── workflow/            # 画布定义与校验
-└── infrastructure/      # 文件与平台设置存储
+server/                      # Python 应用根
+├── pyproject.toml  uv.lock  openapi.json
+├── src/asomforge/
+│   ├── main.py              # 组合根：组装注入
+│   ├── __main__.py
+│   ├── export_openapi.py
+│   ├── server/routes/       # HTTP/SSE 输入输出
+│   ├── adapters/            # Claude、Codex 与进程、平台探测
+│   │   ├── claude/
+│   │   └── codex/
+│   ├── runner/              # Run/NodeRun/Attempt、会话、工作区、事件、产物
+│   ├── configuration/       # Skill、Prompt、平台资源与检查
+│   ├── workflow/            # 画布定义与校验
+│   └── infrastructure/      # 文件与平台设置存储
+└── tests/                   # 单元与集成测试
+ui/                          # TypeScript 前端应用根
 ```
 
 `api/`、`execution/`、`runtimes/` 已分别改为 `server/routes/`、`runner/`、`adapters/`；旧执行内核与模型/MCP 模块已删除，不保留兼容层。

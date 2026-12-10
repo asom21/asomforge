@@ -34,7 +34,7 @@ Agent 执行不在 AsomForge 内实现。Claude Code 通过 Claude Agent SDK 连
 
 ## 配置与 Skill
 
-- 配置中心只保留 Skill、Prompt 与运行平台。MCP、Tool 和大模型资源已删除，不做兼容迁移。
+- 配置中心可用类型只保留 Skill、Prompt 与运行平台，界面提供尚未实现的插件占位入口。MCP、Tool 和大模型资源已删除，不做兼容迁移。
 - 平台适配器声明模型候选；认证和配置目录由 Claude Code / Codex 自己管理。平台设置只保存可执行文件路径与默认模型。
 - Skill 仍作为资源保存完整包。运行时只把当前节点绑定的 Skill 写入工作区的 `.claude/skills` 或 `.agents/skills`，由 CLI 按原生机制渐进加载，不把全文拼进提示词。
 - 平台检测确认程序、版本和认证状态；试运行在临时目录执行一次最小会话。检测和试运行结果分别说明范围，并关联设置版本与时间。

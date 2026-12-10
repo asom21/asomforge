@@ -1,0 +1,323 @@
+/* 定义深浅主题语义颜色、全局排版、控件和轻量交互反馈。 */
+:root {
+  font-family: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei', sans-serif;
+  color: var(--text);
+  background: var(--canvas);
+  color-scheme: light;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-subtle: #fafafa;
+  --surface-raised: #ffffff;
+  --sidebar: #ffffff;
+  --text: #1f1f1f;
+  --secondary: #4f4f4f;
+  --muted: #717171;
+  --accent: #1a1a1a;
+  --accent-strong: #000000;
+  --accent-soft: #f1f1f2;
+  --accent-line: #d9d9dc;
+  --line: #e5e5e7;
+  --line-soft: #eeeeef;
+  --hover: #f2f2f3;
+  --input: #ffffff;
+  --edge: #c9c9cc;
+  --success: #2f8061;
+  --success-soft: #edf6f1;
+  --danger: #b4453c;
+  --danger-soft: #fcefed;
+  --danger-line: #efd3cf;
+  --warning: #89651f;
+  --warning-soft: #faf3e5;
+  --shadow: 0 2px 8px #00000008;
+  --dialog-shadow: 0 20px 64px #00000026;
+  --backdrop: #00000066;
+  --focus: #1a1a1a24;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --canvas: #171717;
+  --surface: #202020;
+  --surface-subtle: #242424;
+  --surface-raised: #2a2a2a;
+  --sidebar: #1b1b1b;
+  --text: #e8e8e8;
+  --secondary: #c7c7c7;
+  --muted: #9b9b9b;
+  --accent: #e6e6e6;
+  --accent-strong: #ffffff;
+  --accent-soft: #2c2c2e;
+  --accent-line: #444446;
+  --line: #363638;
+  --line-soft: #2d2d2f;
+  --hover: #2a2a2c;
+  --input: #1b1b1b;
+  --edge: #4a4a4c;
+  --success: #84c8a8;
+  --success-soft: #233a30;
+  --danger: #f09b91;
+  --danger-soft: #3f2927;
+  --danger-line: #62403b;
+  --warning: #dfbd7c;
+  --warning-soft: #3a3224;
+  --shadow: 0 2px 8px #00000012;
+  --dialog-shadow: 0 20px 64px #00000066;
+  --backdrop: #000000b0;
+  --focus: #ffffff29;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+body,
+.sidebar,
+.topbar,
+.resource-panel,
+dialog,
+input,
+textarea,
+select {
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease;
+}
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-weight: 500;
+  transition:
+    background-color 160ms,
+    border-color 160ms,
+    box-shadow 160ms,
+    transform 160ms,
+    color 160ms;
+  white-space: nowrap;
+}
+button:hover {
+  background: var(--hover);
+  border-color: var(--muted);
+}
+button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--surface);
+}
+button.primary:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+.icon-button {
+  padding: 8px;
+  min-height: 34px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+.text-button {
+  border-color: transparent;
+  color: var(--accent);
+  background: transparent;
+  padding: 6px 8px;
+  min-height: 34px;
+}
+.delete-button:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+  border-color: transparent;
+}
+input:not([type='checkbox']),
+textarea,
+select {
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input);
+  padding: 8px 11px;
+  min-width: 0;
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+textarea {
+  resize: vertical;
+  line-height: 1.7;
+}
+input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--accent);
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 22px;
+  letter-spacing: -0.3px;
+  font-weight: 650;
+  line-height: 1.3;
+}
+h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
+}
+h3 {
+  font-size: 15px;
+  font-weight: 600;
+}
+small {
+  font-size: 12px;
+}
+code,
+pre,
+.code-input {
+  font-family: 'Cascadia Code', 'SFMono-Regular', Consolas, monospace;
+  font-size: 13px;
+}
+code {
+  overflow-wrap: anywhere;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+}
+.button-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.error-box {
+  padding: 13px 15px;
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: 1px solid var(--danger-line);
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.success-text {
+  color: var(--success);
+}
+.error-text {
+  color: var(--danger);
+}
+.warning-text {
+  color: var(--warning);
+}
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.toast {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 28px;
+  z-index: 10;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: calc(100vw - 32px);
+  background: var(--surface-raised);
+  color: var(--text);
+  border: 1px solid var(--line);
+  padding: 13px 22px;
+  border-radius: 10px;
+  box-shadow: var(--dialog-shadow);
+}
+.toast svg {
+  color: var(--success);
+  flex-shrink: 0;
+}
+/* 主题快照以圆形揭示，避免控件颜色过渡与默认淡入叠加。 */
+:root.theme-reveal *,
+:root.theme-reveal *::before,
+:root.theme-reveal *::after {
+  transition: none !important;
+}
+:root.theme-reveal::view-transition-group(root),
+:root.theme-reveal::view-transition-old(root),
+:root.theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root.theme-reveal::view-transition-old(root) {
+  z-index: 1;
+}
+:root.theme-reveal::view-transition-new(root) {
+  z-index: 2;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
