@@ -106,6 +106,7 @@ export function RunCanvas({
   const active = isActiveStatus(detail.run.status);
   const interrupted = detail.run.status === 'interrupted';
   const pending = detail.pending_request;
+  const reviewNode = detail.nodes.find((node) => node.status === 'waiting_review');
   const graphNodes = detail.workflow ? toRunNodes(detail.workflow, detail.nodes) : [];
   const graphEdges = detail.workflow ? toRunEdges(detail.workflow, detail.nodes) : [];
 
@@ -171,6 +172,17 @@ export function RunCanvas({
             >
               <CircleAlert size={16} />
               待回答
+            </button>
+          )}
+          {reviewNode && (
+            <button
+              type="button"
+              className="review-button"
+              onClick={() => setNodeDetail({ id: reviewNode.id, tab: 'conversation' })}
+              title="有节点等待确认"
+            >
+              <CircleAlert size={16} />
+              待确认
             </button>
           )}
           <span className={`status-pill ${detail.run.status}`}>
@@ -246,6 +258,7 @@ export function RunCanvas({
           detail={detail}
           nodeRunId={nodeDetail.id}
           initialTab={nodeDetail.tab}
+          onReviewed={answered}
           onClose={() => setNodeDetail(null)}
         />
       )}

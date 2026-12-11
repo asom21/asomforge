@@ -1,9 +1,9 @@
-// 在弹窗中编辑节点连线的交接格式和 JSON Schema。
+// 在弹窗中编辑节点连线的交接格式、JSON Schema 和激活条件。
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import type { Edge as FlowEdge } from '@xyflow/react';
 import { Modal } from '../../components/Modal';
-import { defaultContract, type FlowEdgeData } from './model';
+import { defaultContract, edgeLabel, type FlowEdgeData } from './model';
 
 export function EdgeEditor({
   edge,
@@ -17,18 +17,26 @@ export function EdgeEditor({
   onDelete: () => void;
 }) {
   const contract = edge.data?.contract ?? defaultContract();
+  const condition = edge.data?.condition ?? null;
   const [format, setFormat] = useState(contract.format);
   const [schema, setSchema] = useState(
     contract.json_schema ? JSON.stringify(contract.json_schema, null, 2) : '',
   );
+  const [conditional, setConditional] = useState(!!condition);
+  const [field, setField] = useState(condition?.field ?? '');
+  const [equals, setEquals] = useState(condition?.equals ?? '');
   const [error, setError] = useState('');
 
   useEffect(() => {
     const next = edge.data?.contract ?? defaultContract();
+    const nextCondition = edge.data?.condition ?? null;
     setFormat(next.format);
     setSchema(next.json_schema ? JSON.stringify(next.json_schema, null, 2) : '');
+    setConditional(!!nextCondition);
+    setField(nextCondition?.field ?? '');
+    setEquals(nextCondition?.equals ?? '');
     setError('');
-  }, [edge.id, edge.data?.contract]);
+  }, [edge.id, edge.data?.contract, edge.data?.condition]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,10 +49,17 @@ export function EdgeEditor({
         return;
       }
     }
+    const nextCondition =
+      format === 'json' && conditional ? { field: field.trim(), equals: equals.trim() } : null;
+    if (nextCondition && (!nextCondition.field || !nextCondition.equals)) {
+      setError('请填写条件字段和期望值');
+      return;
+    }
+    const nextContract = { format, json_schema: jsonSchema };
     onApply({
       ...edge,
-      data: { contract: { format, json_schema: jsonSchema } },
-      label: format,
+      data: { contract: nextContract, condition: nextCondition },
+      label: edgeLabel(nextContract, nextCondition),
     });
   }
 
@@ -78,17 +93,22 @@ export function EdgeEditor({
             <span>产物格式</span>
             <select
               value={format}
-              onChange={(event) => setFormat(event.target.value as 'text' | 'json')}
+              onChange={(event) => {
+                const next = event.target.value as 'text' | 'json';
+                setFormat(next);
+                if (next === 'text') setConditional(false);
+              }}
             >
               <option value="text">文本（Markdown）</option>
               <option value="json">JSON</option>
             </select>
+            <small>同一节点的多条出边必须使用相同格式；条件激活只支持 JSON 产物。</small>
           </label>
           {format === 'json' && (
             <label className="wf-field">
               <span>JSON Schema（可选）</span>
               <textarea
-                rows={12}
+                rows={10}
                 className="code-input"
                 value={schema}
                 onChange={(event) => setSchema(event.target.value)}
@@ -96,6 +116,42 @@ export function EdgeEditor({
                 spellCheck={false}
               />
             </label>
+          )}
+          {format === 'json' && (
+            <label className="wf-toggle-row">
+              <span>
+                <strong>按上游 JSON 字段激活</strong>
+                <small>字段值等于期望值时这条边才激活；关闭时始终激活。</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={conditional}
+                onChange={(event) => setConditional(event.target.checked)}
+              />
+            </label>
+          )}
+          {format === 'json' && conditional && (
+            <div className="dialog-columns">
+              <label className="wf-field">
+                <span>字段路径</span>
+                <input
+                  value={field}
+                  maxLength={120}
+                  onChange={(event) => setField(event.target.value)}
+                  placeholder="status 或 result.ok"
+                />
+              </label>
+              <label className="wf-field">
+                <span>期望值</span>
+                <input
+                  value={equals}
+                  maxLength={200}
+                  onChange={(event) => setEquals(event.target.value)}
+                  placeholder="ok"
+                />
+                <small>布尔写 true / false，数字和文本按字符串比较。</small>
+              </label>
+            </div>
           )}
           {error && (
             <div className="error-box" role="alert">

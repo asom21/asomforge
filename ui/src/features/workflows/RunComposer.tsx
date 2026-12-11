@@ -1,19 +1,25 @@
 // 收集任务输入并启动一次 Workflow 运行。
 import { useState, type FormEvent } from 'react';
 import { Play, X } from 'lucide-react';
+import type { RunSummary } from '../../api/workflows';
 import { Modal } from '../../components/Modal';
 
 export function RunComposer({
   workflowName,
+  workspaceName,
+  previousRuns,
   onClose,
   onStart,
 }: {
   workflowName: string;
+  workspaceName?: string;
+  previousRuns: RunSummary[];
   onClose: () => void;
-  onStart: (input: string, title: string) => Promise<void>;
+  onStart: (input: string, title: string, continueRunId?: string) => Promise<void>;
 }) {
   const [title, setTitle] = useState('');
   const [input, setInput] = useState('');
+  const [continueRunId, setContinueRunId] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -26,7 +32,7 @@ export function RunComposer({
     setBusy(true);
     setError('');
     try {
-      await onStart(input.trim(), title.trim());
+      await onStart(input.trim(), title.trim(), continueRunId || undefined);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : '启动失败，请重试');
       setBusy(false);
@@ -38,7 +44,9 @@ export function RunComposer({
       <form onSubmit={(event) => void submit(event)}>
         <header className="dialog-header">
           <div>
-            <p className="muted">运行工作区 / {workflowName}</p>
+            <p className="muted">
+              {workspaceName ? `${workspaceName} / ${workflowName}` : workflowName}
+            </p>
             <h2>启动一次运行</h2>
           </div>
           <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
@@ -54,6 +62,21 @@ export function RunComposer({
               onChange={(event) => setTitle(event.target.value)}
               placeholder="例如：增加登录功能"
             />
+          </label>
+          <label className="wf-field">
+            <span>对话方式</span>
+            <select
+              value={continueRunId}
+              onChange={(event) => setContinueRunId(event.target.value)}
+            >
+              <option value="">每次新建对话</option>
+              {previousRuns.map((run) => (
+                <option key={run.id} value={run.id}>
+                  继续：{run.title}（{new Date(run.created_at).toLocaleString('zh-CN')}）
+                </option>
+              ))}
+            </select>
+            <small>沿用历史运行时会复用各节点的对话线程；默认每次运行新建线程。</small>
           </label>
           <label className="wf-field">
             <span>本次任务说明</span>

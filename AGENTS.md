@@ -8,20 +8,24 @@
 
 AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)、[产品与架构说明](./AsomForge-项目说明与架构设计.md) 和 [工程结构](./docs/architecture/project-structure.md)。
 
-当前已实现配置中心前后端、本地文件保存、Skill 与 Prompt 导入、Claude Code / Codex 平台检测试运行，以及基于两个 CLI 原生会话的线性 Workflow 执行。条件/并行链路、定时调度和自动恢复仍未实现；不要将预留目录误认为已有能力。
+当前已实现配置中心前后端、本地文件保存、Skill 与 Prompt 导入、Claude Code / Codex 平台检测试运行，以及基于两个 CLI 原生会话的 Workflow 执行。链路是单起点有向图，支持并行分支、汇合节点和按上游 JSON 字段激活的条件边。运行界面已按工作区组织：Workflow 是全局模板，Run 绑定默认或项目工作区；Agent 配置可被多个节点引用并在 Run 启动时固定解析结果，也可以在工作区中直接发起不归属 Run 的独立对话；节点对话线程持久保存，可在新运行中显式沿用；收件箱汇总待回答、待确认和失败的节点；项目可以配置固定间隔或 cron 定时触发，并提供本机 Webhook 立即启动入口；应用重启后会尝试自动恢复被中断且保存了原生会话的运行。循环链路和插件接入仍未实现；不要将预留目录误认为已有能力。
 
 第一阶段已确定为配置中心闭环：以本地文件保存 Skill、Prompt 与运行平台配置，支持导入及适用的校验与连通性测试。运行平台只保留 Claude Code 和 Codex 固定入口；Agent 执行交给两个 CLI。后续功能逐段设计和验收，不一次性生成整个平台。
 
 ## 产品边界
 
 - 面向个人本地运行的助手，不建设登录、注册、多用户或租户体系。
-- 配置中心可用分类为 Skill、Prompt 和运行平台，并提供尚未实现的插件占位入口；MCP、Tool 和大模型资源已删除，不再作为顶层配置类型。模型由平台适配器声明，认证由 CLI 管理。运行界面承载画布、节点配置与运行详情。
+- 配置中心可用分类为 Skill、Prompt 和运行平台，并提供尚未实现的插件占位入口；MCP、Tool 和大模型资源已删除，不再作为顶层配置类型。模型由平台适配器声明，认证由 CLI 管理。运行界面承载画布、节点配置、独立对话与运行详情。
 - 用户定义 Agent 分工及画布上的协作关系，平台负责按定义执行。
-- 后续支持保存多条执行链路并并发运行，同一运行平台可以承载不同 Agent 的执行。配置资源可被多个节点引用，不将平台配置当作某条链路的运行状态或独占标记；并发调度在执行阶段设计。
+- Workflow 是全局可复用模板，不绑定某个项目。运行界面以工作区为入口：默认工作区用于临时任务，项目工作区登记本机目录；每次 Run 显式绑定一个工作区，同一模板可以在不同工作区运行。
+- Agent 配置保存角色级设置（平台、模型、Prompt、Skill、权限、提问策略），节点可以引用配置或内联填写；Run 启动时把引用展开为固定快照，配置后续修改不影响已启动运行。被流程模板或独立对话引用的 Agent 配置不能删除。
+- 定时触发支持固定间隔或五段 cron 表达式，在应用运行期间自动启动模板，可选择每次新建对话或沿用最近线程；应用停止期间不执行，重启后到期触发会补跑一次。每个触发提供本机 Webhook 地址，可由脚本立即启动一次普通 Run。
+- 同一 Run 内的并行分支并发执行，汇合节点等待所有入边到达；失败会结束整个 Run。循环链路尚未实现。后续支持保存多条执行链路并并发运行，同一运行平台可以承载不同 Agent 的执行。配置资源可被多个节点引用，不将平台配置当作某条链路的运行状态或独占标记。
+- 应用停止后重启，会为被中断且保存了原生会话的运行自动尝试恢复一次；可用 `ASOMFORGE_AUTO_RECOVER=0` 关闭。自动恢复不重放旧工具副作用，工作区文件状态仍需核查。
 - 运行平台只封装 Claude Code 和 Codex 两个 CLI；Claude 使用 Agent SDK，Codex 使用 `codex app-server`。具体接口与版本按适配器实际支持范围验证。
 - 不默认增加自主分派 Agent、动态创建协作节点或长期记忆系统。
 - 正常上下游交接由平台自动完成，不强制插入人工确认。
-- 不将运行历史自动等同于下一次任务的模型上下文。
+- 不将运行历史自动等同于下一次任务的模型上下文。节点对话线程默认每次 Run 新建；只有在启动运行前显式选择历史运行时，才复用对应线程。复用不自动重放旧工具副作用。
 - 当前界面、后端与 Agent 执行在本地，配置中心使用本地文件，运行记录使用 SQLite；不引入用户体系或云端数据库。后续运行数据是否使用云端存储另行讨论；本地应用停止期间不执行任务。
 - 运行观测先写入 SQLite 事件；自托管 Langfuse 部署保留，按需从适配器事件转发，只经 SSH 隧道访问。观测失败不改变执行结果，不将观测数据上传第三方服务。
 - doc/ 是固定的本地数据根目录，config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
@@ -35,7 +39,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - `configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
 - `server/routes/` 只负责 HTTP/SSE 输入输出；业务规则放入 `configuration/` 或 `runner/`。
 - `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `server/src/asomforge/main.py` 组装注入。
-- `workflow/` 管理 Workflow 定义、文件存储和线性图校验；`runner/` 管理 Run/NodeRun/Attempt、AgentSession、工作区、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点。以上模块路径均相对 `server/src/asomforge/`。
+- `agent/` 管理可复用 Agent 配置、文件存储和 Skill 引用校验；`trigger/` 管理项目定时触发、固定间隔与 cron 到期判断、Webhook 入口和轮询调度；`workspace/` 管理默认工作区、项目工作区登记和 Run 的执行目录解析；`workflow/` 管理全局 Workflow 模板、文件存储和单起点有向图校验；`runner/` 管理 Run/NodeRun/Attempt、并行调度、独立对话回合与消息、AgentSession、执行工作区、中断自动恢复、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点和对话回合。以上模块路径均相对 `server/src/asomforge/`。
 - 后续新增模块（新的运行平台或配置类型）沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
 - 平台不实现 Agent 循环、工具循环、上下文压缩或 Skill 运行时；这些能力交给 Claude Code / Codex CLI，自研代码只保留会话、事件、权限和工作区适配。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。
@@ -81,14 +85,18 @@ refactor(server): 按模块拆分配置中心
 
 保留以下区分：
 
-- Workflow / WorkflowVersion：可复用链路及其不可变版本。
-- Run：链路的一次完整运行。
+- Workspace：默认托管工作区或用户登记的项目目录，不含运行状态。
+- AgentProfile：可复用的 Agent 角色配置；节点引用后在 Run 启动时展开，不取代节点本身。
+- Conversation：持久对话线程；节点线程绑定工作区、流程和节点，消息按运行保存并可被后续 Run 显式复用；独立对话绑定工作区和 Agent 配置，回合与消息不归属 Run。
+- Trigger：项目上的定时启动配置，保存模板、间隔和对话模式；触发创建的是普通 Run。
+- Workflow / WorkflowVersion：全局可复用的链路模板及其不可变版本。
+- Run：某个工作区中链路的一次完整运行。
 - NodeRun：节点在该 Run 中的执行记录。
 - Attempt：一次实际执行尝试。
 - RuntimeSession：底层执行环境会话。
 - Artifact / Checkpoint：正式交付物与恢复材料。
 
-重试保留旧尝试及失败记录。平台状态与 A2A Task 状态分别管理，不将已终结的 A2A Task 重新打开。
+重试保留旧尝试及失败记录。节点完成必须经过显式的验收决定；CLI 回合结束、进程退出或 Agent 停止输出都不等于节点完成。平台状态与 A2A Task 状态分别管理，不将已终结的 A2A Task 重新打开。
 
 ## 契约与持久化
 

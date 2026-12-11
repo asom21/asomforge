@@ -5,8 +5,12 @@ import asyncio
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse, StreamingResponse
 
+from asomforge.configuration.errors import ConfigurationError
 from asomforge.runner.contracts import (
     AnswerRequest,
+    Conversation,
+    ConversationDetail,
+    ReviewRequest,
     Run,
     RunCreate,
     RunDetail,
@@ -29,9 +33,25 @@ def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
         return await engine.start_run(workflow_id, request)
 
     @router.get("/runs", response_model=list[RunSummary])
-    async def list_runs(workflow_id: str | None = None):
-        """列出运行摘要。"""
-        return await store.list_runs(workflow_id)
+    async def list_runs(workflow_id: str | None = None, workspace_id: str | None = None):
+        """按 Workflow 或工作区列出运行摘要。"""
+        return await store.list_runs(workflow_id, workspace_id)
+
+    @router.get("/conversations", response_model=list[Conversation])
+    async def list_conversations(workspace_id: str | None = None, workflow_id: str | None = None):
+        """按工作区或 Workflow 列出节点对话线程。"""
+        return await store.list_conversations(workspace_id, workflow_id)
+
+    @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
+    async def conversation_detail(conversation_id: str):
+        """读取节点对话线程及其全部消息。"""
+        conversation = await store.get_conversation(conversation_id)
+        if conversation.kind != "node":
+            raise ConfigurationError("对话线程不存在", 404)
+        return ConversationDetail(
+            conversation=conversation,
+            messages=await store.list_conversation_messages(conversation_id),
+        )
 
     @router.get("/runs/{run_id}", response_model=RunDetail)
     async def run_detail(run_id: str):
@@ -42,6 +62,11 @@ def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
     async def answer(run_id: str, request: AnswerRequest):
         """回答 CLI 会话的提问或权限请求。"""
         return await engine.answer(run_id, request)
+
+    @router.post("/runs/{run_id}/nodes/{node_run_id}/review", status_code=204)
+    async def review(run_id: str, node_run_id: str, request: ReviewRequest):
+        """通过待确认节点，或带反馈让同一节点继续修改。"""
+        await engine.review(run_id, node_run_id, request)
 
     @router.post("/runs/{run_id}/resume", status_code=204)
     async def resume(run_id: str):

@@ -1,13 +1,19 @@
-// 渲染节点对话中的一条消息。
-import type { RunMessage } from '../../api/workflows';
+// 渲染节点对话或独立聊天中的一条消息。
+export interface BubbleMessage {
+  id: string;
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  tool_name?: string | null;
+  tool_calls?: Record<string, unknown>[] | null;
+}
 
-function authorName(message: RunMessage): string {
+function authorName(message: BubbleMessage): string {
   if (message.role === 'user') return '你';
   if (message.role === 'tool') return message.tool_name || '工具';
   return 'Agent';
 }
 
-export function MessageBubble({ message }: { message: RunMessage }) {
+export function MessageBubble({ message }: { message: BubbleMessage }) {
   const isTool = message.role === 'tool';
   const author = authorName(message);
   return (

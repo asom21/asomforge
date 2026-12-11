@@ -1,6 +1,13 @@
 // 在 Workflow JSON 与 React Flow 节点、连线之间转换。
 import { MarkerType, type Edge as FlowEdge, type Node } from '@xyflow/react';
-import type { AgentNode, Edge, HandoffContract, NodeRun, Workflow } from '../../api/workflows';
+import type {
+  AgentNode,
+  Edge,
+  EdgeCondition,
+  HandoffContract,
+  NodeRun,
+  Workflow,
+} from '../../api/workflows';
 
 export type AgentNodeData = {
   node: AgentNode;
@@ -8,15 +15,21 @@ export type AgentNodeData = {
   attemptCount?: number;
   [key: string]: unknown;
 };
-export type FlowEdgeData = { contract: HandoffContract; [key: string]: unknown };
+export type FlowEdgeData = {
+  contract: HandoffContract;
+  condition?: EdgeCondition | null;
+  [key: string]: unknown;
+};
 
 export const nodeStatusLabels: Record<string, string> = {
   pending: '等待',
   ready: '就绪',
   running: '执行中',
   waiting_input: '等待回答',
+  waiting_review: '待确认',
   interrupted: '已中断',
   succeeded: '已完成',
+  skipped: '已跳过',
   failed: '失败',
   canceled: '已取消',
 };
@@ -25,6 +38,7 @@ const edgeStatusColors: Partial<Record<NodeRun['status'], string>> = {
   succeeded: 'var(--success)',
   failed: 'var(--danger)',
   waiting_input: 'var(--warning)',
+  waiting_review: 'var(--warning)',
   interrupted: 'var(--warning)',
 };
 
@@ -48,17 +62,25 @@ export function toFlowNodes(workflow: Workflow): Node<AgentNodeData>[] {
   }));
 }
 
+export function edgeLabel(contract: HandoffContract, condition?: EdgeCondition | null): string {
+  if (condition) return `${condition.field}=${condition.equals}`;
+  return contract.format;
+}
+
 export function toFlowEdges(workflow: Workflow): FlowEdge<FlowEdgeData>[] {
-  return (workflow.edges ?? []).map((edge) => ({
-    id: edge.id,
-    source: edge.source,
-    target: edge.target,
-    type: 'smoothstep',
-    label: (edge.contract ?? defaultContract()).format,
-    data: { contract: edge.contract ?? defaultContract() },
-    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--edge)' },
-    style: { stroke: 'var(--edge)' },
-  }));
+  return (workflow.edges ?? []).map((edge) => {
+    const contract = edge.contract ?? defaultContract();
+    return {
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      type: 'smoothstep',
+      label: edgeLabel(contract, edge.condition),
+      data: { contract, condition: edge.condition ?? null },
+      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--edge)' },
+      style: { stroke: 'var(--edge)' },
+    };
+  });
 }
 
 export function toRunNodes(workflow: Workflow, nodeRuns: NodeRun[]): Node<AgentNodeData>[] {
@@ -91,6 +113,7 @@ export function toRunEdges(workflow: Workflow, nodeRuns: NodeRun[]): FlowEdge<Fl
 export function newAgentNode(index: number): AgentNode {
   return {
     id: crypto.randomUUID(),
+    profile_id: '',
     name: `Agent ${index + 1}`,
     platform: 'codex',
     prompt: '你负责完成当前节点的工作，并把结果整理为最终产物。',
@@ -98,6 +121,7 @@ export function newAgentNode(index: number): AgentNode {
     skill_ids: [],
     permission_mode: 'approval',
     allow_questions: false,
+    completion_mode: 'confirm',
     position: { x: 120 + index * 300, y: 140 + (index % 2) * 80 },
   };
 }
@@ -119,6 +143,7 @@ export function fromFlow(
       source: flowEdge.source,
       target: flowEdge.target,
       contract: flowEdge.data?.contract ?? defaultContract(),
+      condition: flowEdge.data?.condition ?? null,
     })),
   };
 }

@@ -8,14 +8,18 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from asomforge.workflow.contracts import AgentNode, Workflow
 
-RunStatus = Literal["running", "waiting_input", "interrupted", "succeeded", "failed", "canceled"]
+RunStatus = Literal[
+    "running", "waiting_input", "waiting_review", "interrupted", "succeeded", "failed", "canceled"
+]
 NodeRunStatus = Literal[
     "pending",
     "ready",
     "running",
     "waiting_input",
+    "waiting_review",
     "interrupted",
     "succeeded",
+    "skipped",
     "failed",
     "canceled",
 ]
@@ -24,9 +28,16 @@ AttemptStatus = Literal[
 ]
 MessageRole = Literal["system", "user", "assistant", "tool"]
 RequestKind = Literal["question", "permission"]
+ReviewAction = Literal["approve", "changes"]
+ReviewStatus = Literal["pending", "approved", "changes"]
 RequestStatus = Literal["pending", "answered", "canceled"]
 PermissionAction = Literal["allow", "deny", "allow_for_session"]
 ArtifactFormat = Literal["text", "json"]
+InboxKind = Literal["request", "review", "failed"]
+ConversationKind = Literal["node", "chat"]
+ChatTurnStatus = Literal[
+    "running", "waiting_input", "succeeded", "failed", "canceled", "interrupted"
+]
 
 
 class ExecutionContract(BaseModel):
@@ -44,6 +55,7 @@ class Run(ExecutionContract):
     title: str
     input: str
     status: RunStatus
+    workspace_id: str = ""
     workspace_path: str = ""
     workspace_mode: Literal["worktree", "shared"] = "worktree"
     workspace_branch: str = ""
@@ -51,6 +63,7 @@ class Run(ExecutionContract):
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error: str | None = None
+    auto_recovered: bool = False
 
 
 class NodeRun(ExecutionContract):
@@ -59,6 +72,7 @@ class NodeRun(ExecutionContract):
     id: str
     run_id: str
     node_id: str
+    conversation_id: str = ""
     name: str
     order_index: int = 0
     status: NodeRunStatus
@@ -66,6 +80,9 @@ class NodeRun(ExecutionContract):
     current_attempt_id: str | None = None
     input_artifact_id: str | None = None
     output_artifact_id: str | None = None
+    review_status: ReviewStatus | None = None
+    review_feedback: str = ""
+    reviewed_at: datetime | None = None
     error: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     started_at: datetime | None = None
@@ -95,6 +112,7 @@ class Message(ExecutionContract):
     run_id: str
     node_run_id: str
     attempt_id: str
+    conversation_id: str = ""
     seq: int
     role: MessageRole
     content: str
@@ -146,6 +164,116 @@ class Artifact(ExecutionContract):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class Conversation(ExecutionContract):
+    """某个工作区中的持久对话线程，节点线程或独立聊天。"""
+
+    id: str
+    kind: ConversationKind = "node"
+    workspace_id: str
+    workflow_id: str = ""
+    node_id: str = ""
+    title: str
+    agent_profile_id: str = ""
+    agent_name: str = ""
+    last_run_id: str = ""
+    status: str = ""
+    message_count: int = 0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class ConversationDetail(ExecutionContract):
+    """对话线程及其全部消息。"""
+
+    conversation: Conversation
+    messages: list[Message]
+
+
+class ChatTurn(ExecutionContract):
+    """独立聊天中的一轮用户输入及其执行状态。"""
+
+    id: str
+    conversation_id: str
+    status: ChatTurnStatus
+    session_id: str = ""
+    error: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    finished_at: datetime | None = None
+
+
+class ChatMessage(ExecutionContract):
+    """独立聊天中的一条消息，不归属 Run 或节点。"""
+
+    id: str
+    conversation_id: str
+    turn_id: str
+    seq: int
+    role: MessageRole
+    content: str
+    tool_name: str | None = None
+    tool_call_id: str | None = None
+    tool_calls: list[dict] | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class ChatRequest(ExecutionContract):
+    """聊天回合中等待用户处理的提问或权限请求。"""
+
+    id: str
+    conversation_id: str
+    turn_id: str
+    request_id: str
+    kind: RequestKind
+    prompt: str
+    options: list[RuntimeOption] = Field(default_factory=list)
+    multiple: bool = False
+    allow_custom: bool = True
+    status: RequestStatus
+    answer: dict | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    answered_at: datetime | None = None
+
+
+class ChatDetail(ExecutionContract):
+    """独立对话的线程、消息、回合历史和当前请求。"""
+
+    conversation: Conversation
+    messages: list[ChatMessage]
+    turns: list[ChatTurn] = Field(default_factory=list)
+    pending_request: ChatRequest | None = None
+
+
+class ChatCreate(ExecutionContract):
+    """在一个工作区中创建与 Agent 配置的独立对话。"""
+
+    workspace_id: Annotated[str, Field(min_length=1)]
+    agent_profile_id: Annotated[str, Field(min_length=1)]
+    title: str = Field(default="", max_length=120)
+
+
+class ChatSend(ExecutionContract):
+    """向独立对话发送一条用户消息。"""
+
+    text: Annotated[str, Field(min_length=1)]
+
+
+class InboxItem(ExecutionContract):
+    """需要用户处理的一条运行事项。"""
+
+    id: str
+    kind: InboxKind
+    request_kind: RequestKind | None = None
+    run_id: str
+    node_run_id: str
+    workspace_id: str = ""
+    workspace_name: str = ""
+    workflow_id: str = ""
+    run_title: str
+    node_name: str
+    prompt: str = ""
+    created_at: datetime
+
+
 class RunEvent(ExecutionContract):
     """用于 SSE 的事件记录。"""
 
@@ -158,10 +286,12 @@ class RunEvent(ExecutionContract):
 
 
 class RunCreate(ExecutionContract):
-    """启动一次 Run 的请求。"""
+    """启动一次 Run 的请求，可显式选择执行工作区。"""
 
     title: str | None = Field(default=None, max_length=120)
     input: Annotated[str, Field(min_length=1)]
+    workspace_id: str | None = None
+    continue_run_id: str | None = None
 
 
 class AnswerRequest(ExecutionContract):
@@ -173,13 +303,22 @@ class AnswerRequest(ExecutionContract):
     action: PermissionAction | None = None
 
 
+class ReviewRequest(ExecutionContract):
+    """节点完成后的验收决定。"""
+
+    action: ReviewAction
+    feedback: str = ""
+
+
 class RunSummary(ExecutionContract):
     """工作区任务列表使用的运行摘要。"""
 
     id: str
     workflow_id: str
+    workspace_id: str = ""
     title: str
     status: RunStatus
+    conversation_count: int = 0
     created_at: datetime
     finished_at: datetime | None = None
 
@@ -192,6 +331,7 @@ class RunDetail(ExecutionContract):
     nodes: list[NodeRun]
     attempts: list[Attempt] = Field(default_factory=list)
     messages: list[Message]
+    conversations: list[Conversation] = Field(default_factory=list)
     artifacts: list[Artifact]
     requests: list[RuntimeRequest] = Field(default_factory=list)
     pending_request: RuntimeRequest | None = None

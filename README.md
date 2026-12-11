@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-当前已实现配置中心前后端和线性 Workflow 执行：Skill、Prompt 可管理、导入和启停；Claude Code 与 Codex 平台可检测、保存默认模型并执行隔离试运行；运行工作区提供 React Flow 画布、项目工作区绑定、每次 Run 一个 git worktree、CLI 原生会话、提问与权限审批、SQLite 运行记录和 SSE。应用停止时运行标记为中断，重启后使用 CLI 原生会话 ID 手动恢复。定时调度、条件/并行链路和自动恢复尚未实现。
+当前已实现配置中心前后端和 Workflow 执行：Skill、Prompt 可管理、导入和启停；Claude Code 与 Codex 平台可检测、保存默认模型并执行隔离试运行；运行界面以项目工作区为入口，Workflow 作为全局模板被任意工作区复用。链路是单起点有向图：一个节点可以连出多条边形成并行分支，汇合节点等待所有入边，条件边按上游 JSON 字段决定是否激活。Agent 配置可以保存平台、模型、Prompt、Skill、权限和提问策略，供多个节点引用；每次 Run 在启动时把引用展开为固定快照。工作区中也可以选择一个 Agent 配置发起独立对话：不归属 Run，直接在工作区目录执行，每轮沿用同一 CLI 原生会话，消息与提问授权记录保存在 SQLite。每次 Run 绑定一个工作区，默认使用托管目录，也可以登记本地项目；git 项目默认创建独立 worktree。每个节点运行拥有持久对话线程，新运行默认新建线程，也可以显式沿用同一工作区和模板的历史运行对话。运行支持 CLI 原生会话、提问与权限审批、节点完成确认、SQLite 运行记录和 SSE；收件箱汇总待回答、待确认和失败的节点，点击即可回到对应运行。节点结束默认停在“待确认”，通过后进入下一节点，也可以填写修改意见在同一会话中继续。应用停止时运行标记为中断，重启后自动尝试用 CLI 原生会话 ID 恢复一次，也可以手动恢复；可用 `ASOMFORGE_AUTO_RECOVER=0` 关闭自动恢复。项目可以配置固定间隔或 cron 定时触发，应用运行期间自动启动模板，每个触发还有本机 Webhook 地址可立即启动一次运行；应用停止期间定时任务不执行。循环链路和插件接入尚未实现。
 
 配置中心保留 Skill、Prompt 和运行平台三个可用分类，并提供尚未实现的插件占位入口。MCP、Tool 与全局大模型资源已删除，不做兼容迁移；模型候选由平台适配器声明，认证由各 CLI 自己管理。
 
@@ -40,8 +40,10 @@ AsomForge/
 │   │   │   ├── imports/      # 导入解析、Skill 包与提交
 │   │   │   ├── errors.py
 │   │   │   └── ports.py
-│   │   ├── workflow/         # Workflow 定义、文件存储与线性校验
-│   │   ├── runner/           # Run/NodeRun/Attempt、工作区、SQLite、事件与产物
+│   │   ├── agent/            # 可复用 Agent 配置与 Skill 引用校验
+│   │   ├── workflow/         # 全局 Workflow 模板、文件存储与有向图校验
+│   │   ├── workspace/        # 默认工作区、项目工作区登记与目录解析
+│   │   ├── runner/           # Run/NodeRun/Attempt、执行目录、SQLite、事件与产物
 │   │   ├── infrastructure/   # 文件仓储与平台设置存储
 │   │   ├── adapters/         # Claude Agent SDK 与 Codex app-server 适配器
 │   │   └── server/routes/    # HTTP 与事件接口
@@ -52,7 +54,7 @@ AsomForge/
 │   │   ├── app/              # 应用入口与页面组合
 │   │   ├── features/
 │   │   │   ├── configuration/ # 配置中心
-│   │   │   ├── workflows/     # 流程侧栏、React Flow 画布与节点编辑
+│   │   │   ├── workflows/     # 项目工作区、全局模板、React Flow 画布与节点编辑
 │   │   │   └── runs/          # 运行详情、对话与产物
 │   │   ├── components/       # 通用界面组件
 │   │   ├── api/              # 后端接口访问
@@ -79,7 +81,7 @@ AsomForge/
 
 当前交付面向个人电脑运行，不建设登录、注册、多用户或租户体系。界面、后端、CLI 会话和运行记录都在本地；配置中心使用 doc/ 下的文件，运行记录使用 doc/runs SQLite。本地应用停止时 CLI 进程结束，运行标记为中断，重启后手动恢复。
 
-每条 Workflow 绑定一个项目工作区。默认每次 Run 创建一个 git worktree 并共享给全部节点；非 git 项目或选择共享模式时直接写入项目目录。节点可以逐次审批工具权限，或使用全自动模式。
+Workflow 是全局模板，不绑定项目。工作区分为默认托管工作区和用户登记的项目工作区；每次 Run 选择一个工作区，同一模板可以在不同项目中复用。Agent 配置保存可复用的角色定义，节点可以引用配置，也可以内联填写；Run 启动时固定解析后的节点配置。git 项目默认创建一个 worktree 并共享给全部节点；非 git 项目或选择共享模式时直接写入项目目录。节点可以逐次审批工具权限，或使用全自动模式。
 
 ## 开发与启动
 
@@ -136,6 +138,8 @@ pnpm --dir ui build
 | --- | --- | --- |
 | ASOMFORGE_DATA_DIR | 项目 doc/ | 数据根目录；CLI 参数优先 |
 | ASOMFORGE_CHECK_TIMEOUT | 20 | 平台检测与试运行总时限，单位秒 |
+| ASOMFORGE_TRIGGER_POLL_SECONDS | 30 | 定时触发轮询间隔，单位秒 |
+| ASOMFORGE_AUTO_RECOVER | 1 | 重启后自动恢复被中断且保存了原生会话的运行；设为 0 关闭 |
 | ASOMFORGE_IMPORT_LIMIT | 16777216 | 导入文件及解压后内容的大小上限，单位字节 |
 | ASOMFORGE_LOG_LEVEL | info | 服务日志等级 |
 
@@ -143,17 +147,18 @@ pnpm --dir ui build
 
 PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 布尔值和当前 `revision`，只切换启用状态；保留正文和配套文件，过期版本返回 409。
 
-Workflow 接口在 `/api/workflows`；启动和查询运行使用 `/api/workflows/{id}/runs`、`/api/runs/{id}`；运行事件使用 GET `/api/runs/{id}/events`（SSE，支持 Last-Event-ID）；产物正文使用 GET `/api/runs/{id}/artifacts/{artifact_id}`。运行时回答使用 POST `/api/runs/{id}/answer`（请求体包含 `request_id`、`answers`、`text`、`action`），恢复使用 `/resume`，取消和重试分别使用 `/cancel`、`/nodes/{node_run_id}/retry`。
+工作区接口在 `/api/workspaces`，支持列表、创建、编辑和删除；默认工作区固定为 `default`，不能删除。Agent 配置接口在 `/api/agents`，支持列表、创建、编辑和删除，被流程模板引用时拒绝删除。Workflow 模板接口在 `/api/workflows`；启动和查询运行使用 `/api/workflows/{id}/runs`、`/api/runs/{id}`，启动请求可携带 `workspace_id` 和 `continue_run_id`；运行列表可用 `workspace_id` 或 `workflow_id` 筛选。节点对话线程使用 GET `/api/conversations` 查询，GET `/api/conversations/{id}` 读取线程及全部消息。独立对话使用 `/api/chats`：POST 创建、GET 按 `workspace_id` 列表、GET `/{id}` 读取消息与待处理请求，POST `/{id}/messages` 发送消息、`/{id}/answer` 回答提问或授权、`/{id}/cancel` 停止回合，DELETE 删除线程。收件箱使用 GET `/api/inbox`，可按 `workspace_id` 筛选。定时触发使用 `/api/triggers`，支持列表、创建、编辑和删除；草稿可用 `schedule_type=interval|cron`、`interval_minutes` 或五段 `cron` 配置排期。每个触发带有 `webhook_token`，POST `/api/triggers/hooks/{token}` 会按该触发的模式和输入立即启动一次普通 Run（停用时返回 409）。运行事件使用 GET `/api/runs/{id}/events`（SSE，支持 Last-Event-ID）；产物正文使用 GET `/api/runs/{id}/artifacts/{artifact_id}`。运行时回答使用 POST `/api/runs/{id}/answer`（请求体包含 `request_id`、`answers`、`text`、`action`），恢复使用 `/resume`，取消和重试分别使用 `/cancel`、`/nodes/{node_run_id}/retry`。
 
-Workflow 保存为 `doc/workflows/<id>.json`；运行记录在 `doc/runs/runs.sqlite3`；产物在 `doc/runs/<run_id>/artifacts/`；每次 Run 的 worktree 在 `doc/workspaces/<run_id>/`。应用启动时把未完成运行标记为 `interrupted`，恢复由用户手动触发。
+Agent 配置保存为 `doc/agents/<id>.json`；定时触发保存为 `doc/triggers/<id>.json`；Workflow 保存为 `doc/workflows/<id>.json`；工作区登记保存在 `doc/workspaces/projects/<id>.json`，默认工作区目录在 `doc/workspaces/default/`；运行记录、节点对话线程和消息在 `doc/runs/runs.sqlite3`；产物在 `doc/runs/<run_id>/artifacts/`；每次 Run 的 worktree 在 `doc/workspaces/<run_id>/`。应用启动时把未完成运行标记为 `interrupted`，恢复由用户手动触发。
 
 执行架构见 [ADR 0005](./docs/decisions/0005-cli-agent-control-plane.md)；应用根结构见 [ADR 0006](./docs/decisions/0006-server-ui-app-roots.md)。同一数据根目录只运行一个后端实例。
 
 ## 产品范围
 
-- 配置中心和运行界面是两大产品入口；运行界面包含画布与运行详情。
-- 用户在画布上组织 Agent，平台按定义推进工作。
+- 配置中心和运行界面是两大产品入口；运行界面以项目工作区为入口，包含全局模板、画布与运行详情。
+- 用户在画布上组织 Agent，平台按定义推进工作；同一模板可以被多个工作区复用，同一 Agent 配置可以被多个节点引用。
 - 通过正式产物及约定格式自动进行上下游交接。
-- 支持任务中的提问、回答及运行历史追溯。
-- 支持运行记录、执行尝试、手动重试和基于 CLI 原生会话 ID 的手动恢复；自动恢复、条件/并行链路和定时调度后续实现。
+- 支持任务中的提问、回答及运行历史追溯；节点对话线程会持久保存，新运行默认新建，也可以显式沿用历史运行。
+- 收件箱汇总待回答、待确认和失败的节点，作为跨工作区的处理入口。
+- 支持运行记录、执行尝试、手动重试、并行分支与 JSON 条件边、固定间隔/cron 定时触发、Webhook 入口，以及基于 CLI 原生会话 ID 的手动与自动恢复；循环链路和插件接入后续实现。
 - 不实现自主分派和跨任务长期记忆；MCP 与 Tool 顶层资源已删除，插件能力只保留后续接入位置。

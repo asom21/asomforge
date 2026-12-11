@@ -1,5 +1,6 @@
 # 组装 FastAPI 应用、平台适配器、路由和本地静态页面。
 # @author tianjun
+import asyncio
 import logging
 import os
 from contextlib import asynccontextmanager
@@ -14,6 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from asomforge.adapters.claude.session import ClaudeSessionRunner
 from asomforge.adapters.codex.session import CodexSessionRunner
 from asomforge.adapters.platform_probe import RuntimePlatformProbe
+from asomforge.agent.repository import AgentRepository
+from asomforge.agent.service import AgentProfileService
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.imports.service import ImportService
 from asomforge.configuration.platforms.contracts import PLATFORMS, PlatformSettings
@@ -23,17 +26,28 @@ from asomforge.configuration.resources.service import ConfigurationService
 from asomforge.infrastructure.files import FileRepository
 from asomforge.infrastructure.platform_settings import PlatformFileRepository
 from asomforge.runner.artifacts import ArtifactStore
+from asomforge.runner.chat import ChatService
 from asomforge.runner.engine import RunEngine
 from asomforge.runner.ports import AgentRunner
 from asomforge.runner.store import RunStore
+from asomforge.server.routes.agents import agent_router
+from asomforge.server.routes.chats import chat_router
 from asomforge.server.routes.configurations import resource_router
 from asomforge.server.routes.contracts import Catalog
 from asomforge.server.routes.imports import import_router
+from asomforge.server.routes.inbox import inbox_router
 from asomforge.server.routes.platforms import platform_router
 from asomforge.server.routes.runs import run_router
+from asomforge.server.routes.triggers import trigger_router
 from asomforge.server.routes.workflows import workflow_router
+from asomforge.server.routes.workspaces import workspace_router
+from asomforge.trigger.repository import TriggerRepository
+from asomforge.trigger.scheduler import TriggerScheduler
+from asomforge.trigger.service import TriggerService
 from asomforge.workflow.repository import WorkflowRepository
 from asomforge.workflow.service import WorkflowService
+from asomforge.workspace.repository import WorkspaceRepository
+from asomforge.workspace.service import WorkspaceService
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +75,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         service,
         size_limit=int(os.getenv("ASOMFORGE_IMPORT_LIMIT", str(16 * 1024 * 1024))),
     )
-    workflows = WorkflowService(WorkflowRepository(repository.root), service)
+    agents = AgentProfileService(AgentRepository(repository.root), service)
+    workflows = WorkflowService(WorkflowRepository(repository.root), service, agents)
+    workspaces = WorkspaceService(WorkspaceRepository(repository.root), repository.root)
+    for workflow in workflows.list():
+        workspaces.ensure_legacy(workflow.workspace_path, workflow.workspace_mode)
     run_store = RunStore(repository.root / "runs" / "runs.sqlite3")
 
     def runner_factory(platform: str) -> AgentRunner:
@@ -77,15 +95,33 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         ArtifactStore(repository.root),
         runner_factory,
         repository.root,
+        workspaces,
+    )
+    chats = ChatService(run_store, agents, service, workspaces, runner_factory)
+    agents.bind_references(workflows.is_agent_referenced, chats.references_agent)
+    triggers = TriggerService(TriggerRepository(repository.root), workflows, workspaces)
+    scheduler = TriggerScheduler(
+        triggers,
+        run_engine,
+        float(os.getenv("ASOMFORGE_TRIGGER_POLL_SECONDS", "30")),
     )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        """启动时核查未完成运行，退出时停止会话并标记中断。"""
+        """启动时核查未完成运行、尝试自动恢复并开始定时轮询，退出时依次停止。"""
         await run_store.interrupt_unfinished()
+        await run_store.interrupt_chat_turns()
+        if os.getenv("ASOMFORGE_AUTO_RECOVER", "1") != "0":
+            recovered = await run_engine.recover_interrupted()
+            if recovered:
+                logger.info("自动恢复中断运行：%s 个", recovered)
+        scheduler_task = asyncio.create_task(scheduler.run_forever())
         try:
             yield
         finally:
+            scheduler_task.cancel()
+            await asyncio.gather(scheduler_task, return_exceptions=True)
+            await chats.shutdown()
             await run_engine.shutdown()
 
     app = FastAPI(title="AsomForge", version="0.1.0", lifespan=lifespan)
@@ -134,10 +170,15 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         }
 
     app.include_router(resource_router(service))
+    app.include_router(agent_router(agents))
     app.include_router(platform_router(platforms))
     app.include_router(import_router(imports))
-    app.include_router(workflow_router(workflows, run_store))
+    app.include_router(workspace_router(workspaces, run_store, triggers))
+    app.include_router(workflow_router(workflows, run_store, triggers))
     app.include_router(run_router(run_engine, run_store))
+    app.include_router(chat_router(chats))
+    app.include_router(inbox_router(run_store, workspaces))
+    app.include_router(trigger_router(triggers, run_engine))
     ui = project_root / "ui" / "dist"
     if ui.is_dir():
         app.mount("/", StaticFiles(directory=ui, html=True), name="ui")

@@ -120,6 +120,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Agents
+         * @description 列出全部 Agent 配置。
+         */
+        get: operations["list_agents_api_agents_get"];
+        put?: never;
+        /**
+         * Create Agent
+         * @description 创建 Agent 配置。
+         */
+        post: operations["create_agent_api_agents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Agent
+         * @description 读取单个 Agent 配置。
+         */
+        get: operations["get_agent_api_agents__agent_id__get"];
+        /**
+         * Update Agent
+         * @description 校验 revision 后更新 Agent 配置。
+         */
+        put: operations["update_agent_api_agents__agent_id__put"];
+        post?: never;
+        /**
+         * Delete Agent
+         * @description 删除没有被流程模板或对话引用的 Agent 配置。
+         */
+        delete: operations["delete_agent_api_agents__agent_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/platforms": {
         parameters: {
             query?: never;
@@ -220,6 +272,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Workspaces
+         * @description 列出全部工作区，默认工作区排在最前。
+         */
+        get: operations["list_workspaces_api_workspaces_get"];
+        put?: never;
+        /**
+         * Create Workspace
+         * @description 登记一个新的项目工作区。
+         */
+        post: operations["create_workspace_api_workspaces_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace
+         * @description 读取单个工作区。
+         */
+        get: operations["get_workspace_api_workspaces__workspace_id__get"];
+        /**
+         * Update Workspace
+         * @description 校验 revision 后更新工作区。
+         */
+        put: operations["update_workspace_api_workspaces__workspace_id__put"];
+        post?: never;
+        /**
+         * Delete Workspace
+         * @description 删除没有运行记录和对话的项目工作区。
+         */
+        delete: operations["delete_workspace_api_workspaces__workspace_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workflows": {
         parameters: {
             query?: never;
@@ -264,7 +368,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Workflow
-         * @description 删除没有活动 Run 的 Workflow。
+         * @description 删除没有活动 Run 和定时触发的 Workflow。
          */
         delete: operations["delete_workflow_api_workflows__workflow_id__delete"];
         options?: never;
@@ -305,9 +409,49 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description 列出运行摘要。
+         * @description 按 Workflow 或工作区列出运行摘要。
          */
         get: operations["list_runs_api_runs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description 按工作区或 Workflow 列出节点对话线程。
+         */
+        get: operations["list_conversations_api_conversations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Conversation Detail
+         * @description 读取节点对话线程及其全部消息。
+         */
+        get: operations["conversation_detail_api_conversations__conversation_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -350,6 +494,26 @@ export interface paths {
          * @description 回答 CLI 会话的提问或权限请求。
          */
         post: operations["answer_api_runs__run_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/runs/{run_id}/nodes/{node_run_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review
+         * @description 通过待确认节点，或带反馈让同一节点继续修改。
+         */
+        post: operations["review_api_runs__run_id__nodes__node_run_id__review_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -456,19 +620,281 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Chats
+         * @description 按工作区列出独立对话线程。
+         */
+        get: operations["list_chats_api_chats_get"];
+        put?: never;
+        /**
+         * Create Chat
+         * @description 在工作区中创建与某个 Agent 配置的对话。
+         */
+        post: operations["create_chat_api_chats_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Chat Detail
+         * @description 读取聊天线程、消息、回合和当前请求。
+         */
+        get: operations["chat_detail_api_chats__conversation_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Chat
+         * @description 删除没有执行中回合的聊天线程。
+         */
+        delete: operations["delete_chat_api_chats__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Message
+         * @description 发送用户消息并启动一轮聊天执行。
+         */
+        post: operations["send_message_api_chats__conversation_id__messages_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{conversation_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Chat
+         * @description 回答聊天回合中的提问或权限请求。
+         */
+        post: operations["answer_chat_api_chats__conversation_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/chats/{conversation_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Chat
+         * @description 停止当前聊天回合。
+         */
+        post: operations["cancel_chat_api_chats__conversation_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Inbox
+         * @description 列出待回答、待确认和失败的运行事项。
+         */
+        get: operations["list_inbox_api_inbox_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triggers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Triggers
+         * @description 按工作区列出定时触发。
+         */
+        get: operations["list_triggers_api_triggers_get"];
+        put?: never;
+        /**
+         * Create Trigger
+         * @description 创建定时触发。
+         */
+        post: operations["create_trigger_api_triggers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triggers/{trigger_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Trigger
+         * @description 读取单个定时触发。
+         */
+        get: operations["get_trigger_api_triggers__trigger_id__get"];
+        /**
+         * Update Trigger
+         * @description 校验 revision 后更新定时触发。
+         */
+        put: operations["update_trigger_api_triggers__trigger_id__put"];
+        post?: never;
+        /**
+         * Delete Trigger
+         * @description 删除定时触发。
+         */
+        delete: operations["delete_trigger_api_triggers__trigger_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/triggers/hooks/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fire Webhook
+         * @description 按触发配置立即启动一次普通 Run，供本机脚本调用。
+         */
+        post: operations["fire_webhook_api_triggers_hooks__token__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
          * AgentNode
-         * @description 画布中的一个 Agent 节点。
+         * @description 画布中的一个 Agent 节点，可引用 Agent 配置或内联配置。
          */
         AgentNode: {
             /** Id */
             id: string;
+            /**
+             * Profile Id
+             * @default
+             */
+            profile_id: string;
             /** Name */
             name: string;
+            /**
+             * Platform
+             * @default codex
+             * @enum {string}
+             */
+            platform: "claude_code" | "codex";
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Skill Ids */
+            skill_ids?: string[];
+            /**
+             * Permission Mode
+             * @default approval
+             * @enum {string}
+             */
+            permission_mode: "approval" | "full_auto";
+            /**
+             * Allow Questions
+             * @default true
+             */
+            allow_questions: boolean;
+            /**
+             * Completion Mode
+             * @default confirm
+             * @enum {string}
+             */
+            completion_mode: "auto" | "confirm";
+            position?: components["schemas"]["NodePosition"];
+        };
+        /**
+         * AgentProfile
+         * @description 可被流程节点和对话引用的 Agent 角色配置。
+         */
+        AgentProfile: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
             /**
              * Platform
              * @default codex
@@ -495,7 +921,62 @@ export interface components {
              * @default true
              */
             allow_questions: boolean;
-            position?: components["schemas"]["NodePosition"];
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+        };
+        /**
+         * AgentProfileDraft
+         * @description 创建或编辑 Agent 配置时提交的草稿。
+         */
+        AgentProfileDraft: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Platform
+             * @default codex
+             * @enum {string}
+             */
+            platform: "claude_code" | "codex";
+            /** Prompt */
+            prompt: string;
+            /**
+             * Model
+             * @default
+             */
+            model: string;
+            /** Skill Ids */
+            skill_ids?: string[];
+            /**
+             * Permission Mode
+             * @default approval
+             * @enum {string}
+             */
+            permission_mode: "approval" | "full_auto";
+            /**
+             * Allow Questions
+             * @default true
+             */
+            allow_questions: boolean;
+            /** Revision */
+            revision?: number | null;
         };
         /**
          * AnswerRequest
@@ -605,6 +1086,225 @@ export interface components {
             platforms: string[];
         };
         /**
+         * ChatCreate
+         * @description 在一个工作区中创建与 Agent 配置的独立对话。
+         */
+        ChatCreate: {
+            /** Workspace Id */
+            workspace_id: string;
+            /** Agent Profile Id */
+            agent_profile_id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+        };
+        /**
+         * ChatDetail
+         * @description 独立对话的线程、消息、回合历史和当前请求。
+         */
+        ChatDetail: {
+            conversation: components["schemas"]["Conversation"];
+            /** Messages */
+            messages: components["schemas"]["ChatMessage"][];
+            /** Turns */
+            turns?: components["schemas"]["ChatTurn"][];
+            pending_request?: components["schemas"]["ChatRequest"] | null;
+        };
+        /**
+         * ChatMessage
+         * @description 独立聊天中的一条消息，不归属 Run 或节点。
+         */
+        ChatMessage: {
+            /** Id */
+            id: string;
+            /** Conversation Id */
+            conversation_id: string;
+            /** Turn Id */
+            turn_id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "system" | "user" | "assistant" | "tool";
+            /** Content */
+            content: string;
+            /** Tool Name */
+            tool_name?: string | null;
+            /** Tool Call Id */
+            tool_call_id?: string | null;
+            /** Tool Calls */
+            tool_calls?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+        };
+        /**
+         * ChatRequest
+         * @description 聊天回合中等待用户处理的提问或权限请求。
+         */
+        ChatRequest: {
+            /** Id */
+            id: string;
+            /** Conversation Id */
+            conversation_id: string;
+            /** Turn Id */
+            turn_id: string;
+            /** Request Id */
+            request_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "question" | "permission";
+            /** Prompt */
+            prompt: string;
+            /** Options */
+            options?: components["schemas"]["RuntimeOption"][];
+            /**
+             * Multiple
+             * @default false
+             */
+            multiple: boolean;
+            /**
+             * Allow Custom
+             * @default true
+             */
+            allow_custom: boolean;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "answered" | "canceled";
+            /** Answer */
+            answer?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Answered At */
+            answered_at?: string | null;
+        };
+        /**
+         * ChatSend
+         * @description 向独立对话发送一条用户消息。
+         */
+        ChatSend: {
+            /** Text */
+            text: string;
+        };
+        /**
+         * ChatTurn
+         * @description 独立聊天中的一轮用户输入及其执行状态。
+         */
+        ChatTurn: {
+            /** Id */
+            id: string;
+            /** Conversation Id */
+            conversation_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "running" | "waiting_input" | "succeeded" | "failed" | "canceled" | "interrupted";
+            /**
+             * Session Id
+             * @default
+             */
+            session_id: string;
+            /** Error */
+            error?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /** Finished At */
+            finished_at?: string | null;
+        };
+        /**
+         * Conversation
+         * @description 某个工作区中的持久对话线程，节点线程或独立聊天。
+         */
+        Conversation: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @default node
+             * @enum {string}
+             */
+            kind: "node" | "chat";
+            /** Workspace Id */
+            workspace_id: string;
+            /**
+             * Workflow Id
+             * @default
+             */
+            workflow_id: string;
+            /**
+             * Node Id
+             * @default
+             */
+            node_id: string;
+            /** Title */
+            title: string;
+            /**
+             * Agent Profile Id
+             * @default
+             */
+            agent_profile_id: string;
+            /**
+             * Agent Name
+             * @default
+             */
+            agent_name: string;
+            /**
+             * Last Run Id
+             * @default
+             */
+            last_run_id: string;
+            /**
+             * Status
+             * @default
+             */
+            status: string;
+            /**
+             * Message Count
+             * @default 0
+             */
+            message_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+        };
+        /**
+         * ConversationDetail
+         * @description 对话线程及其全部消息。
+         */
+        ConversationDetail: {
+            conversation: components["schemas"]["Conversation"];
+            /** Messages */
+            messages: components["schemas"]["Message"][];
+        };
+        /**
          * Draft
          * @description 保存配置时提交的草稿。
          */
@@ -630,7 +1330,7 @@ export interface components {
         };
         /**
          * Edge
-         * @description 节点之间的依赖和产物交接。
+         * @description 节点之间的依赖、可选条件与产物交接。
          */
         Edge: {
             /** Id */
@@ -640,6 +1340,17 @@ export interface components {
             /** Target */
             target: string;
             contract?: components["schemas"]["HandoffContract"];
+            condition?: components["schemas"]["EdgeCondition"] | null;
+        };
+        /**
+         * EdgeCondition
+         * @description 按上游 JSON 产物字段决定这条边是否激活。
+         */
+        EdgeCondition: {
+            /** Field */
+            field: string;
+            /** Equals */
+            equals: string;
         };
         /**
          * EnabledChange
@@ -724,6 +1435,54 @@ export interface components {
             results: components["schemas"]["ImportOutcome"][];
         };
         /**
+         * InboxItem
+         * @description 需要用户处理的一条运行事项。
+         */
+        InboxItem: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "request" | "review" | "failed";
+            /** Request Kind */
+            request_kind?: ("question" | "permission") | null;
+            /** Run Id */
+            run_id: string;
+            /** Node Run Id */
+            node_run_id: string;
+            /**
+             * Workspace Id
+             * @default
+             */
+            workspace_id: string;
+            /**
+             * Workspace Name
+             * @default
+             */
+            workspace_name: string;
+            /**
+             * Workflow Id
+             * @default
+             */
+            workflow_id: string;
+            /** Run Title */
+            run_title: string;
+            /** Node Name */
+            node_name: string;
+            /**
+             * Prompt
+             * @default
+             */
+            prompt: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * Message
          * @description 节点执行中的一条消息。
          */
@@ -736,6 +1495,11 @@ export interface components {
             node_run_id: string;
             /** Attempt Id */
             attempt_id: string;
+            /**
+             * Conversation Id
+             * @default
+             */
+            conversation_id: string;
             /** Seq */
             seq: number;
             /**
@@ -786,6 +1550,11 @@ export interface components {
             run_id: string;
             /** Node Id */
             node_id: string;
+            /**
+             * Conversation Id
+             * @default
+             */
+            conversation_id: string;
             /** Name */
             name: string;
             /**
@@ -797,7 +1566,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "pending" | "ready" | "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
+            status: "pending" | "ready" | "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "skipped" | "failed" | "canceled";
             /**
              * Attempt Count
              * @default 0
@@ -809,6 +1578,15 @@ export interface components {
             input_artifact_id?: string | null;
             /** Output Artifact Id */
             output_artifact_id?: string | null;
+            /** Review Status */
+            review_status?: ("pending" | "approved" | "changes") | null;
+            /**
+             * Review Feedback
+             * @default
+             */
+            review_feedback: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
             /** Error */
             error?: string | null;
             /**
@@ -1026,6 +1804,22 @@ export interface components {
             };
         };
         /**
+         * ReviewRequest
+         * @description 节点完成后的验收决定。
+         */
+        ReviewRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "changes";
+            /**
+             * Feedback
+             * @default
+             */
+            feedback: string;
+        };
+        /**
          * Run
          * @description 一次 Workflow 执行的完整记录。
          */
@@ -1044,7 +1838,12 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "failed" | "canceled";
+            /**
+             * Workspace Id
+             * @default
+             */
+            workspace_id: string;
             /**
              * Workspace Path
              * @default
@@ -1072,16 +1871,25 @@ export interface components {
             finished_at?: string | null;
             /** Error */
             error?: string | null;
+            /**
+             * Auto Recovered
+             * @default false
+             */
+            auto_recovered: boolean;
         };
         /**
          * RunCreate
-         * @description 启动一次 Run 的请求。
+         * @description 启动一次 Run 的请求，可显式选择执行工作区。
          */
         RunCreate: {
             /** Title */
             title?: string | null;
             /** Input */
             input: string;
+            /** Workspace Id */
+            workspace_id?: string | null;
+            /** Continue Run Id */
+            continue_run_id?: string | null;
         };
         /**
          * RunDetail
@@ -1096,6 +1904,8 @@ export interface components {
             attempts?: components["schemas"]["Attempt"][];
             /** Messages */
             messages: components["schemas"]["Message"][];
+            /** Conversations */
+            conversations?: components["schemas"]["Conversation"][];
             /** Artifacts */
             artifacts: components["schemas"]["Artifact"][];
             /** Requests */
@@ -1111,13 +1921,23 @@ export interface components {
             id: string;
             /** Workflow Id */
             workflow_id: string;
+            /**
+             * Workspace Id
+             * @default
+             */
+            workspace_id: string;
             /** Title */
             title: string;
             /**
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "interrupted" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "failed" | "canceled";
+            /**
+             * Conversation Count
+             * @default 0
+             */
+            conversation_count: number;
             /**
              * Created At
              * Format: date-time
@@ -1209,6 +2029,130 @@ export interface components {
             /** Answered At */
             answered_at?: string | null;
         };
+        /**
+         * Trigger
+         * @description 按固定间隔或 cron 表达式在工作区运行流程模板的配置。
+         */
+        Trigger: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Workspace Id */
+            workspace_id: string;
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Input */
+            input: string;
+            /**
+             * Schedule Type
+             * @default interval
+             * @enum {string}
+             */
+            schedule_type: "interval" | "cron";
+            /**
+             * Interval Minutes
+             * @default 60
+             */
+            interval_minutes: number;
+            /**
+             * Cron
+             * @default
+             */
+            cron: string;
+            /**
+             * Webhook Token
+             * @default
+             */
+            webhook_token: string;
+            /**
+             * Mode
+             * @default fresh
+             * @enum {string}
+             */
+            mode: "fresh" | "threaded";
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Last Run At */
+            last_run_at?: string | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+        };
+        /**
+         * TriggerDraft
+         * @description 创建或编辑定时触发时提交的草稿。
+         */
+        TriggerDraft: {
+            /** Name */
+            name: string;
+            /** Workspace Id */
+            workspace_id: string;
+            /** Workflow Id */
+            workflow_id: string;
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /** Input */
+            input: string;
+            /**
+             * Schedule Type
+             * @default interval
+             * @enum {string}
+             */
+            schedule_type: "interval" | "cron";
+            /**
+             * Interval Minutes
+             * @default 60
+             */
+            interval_minutes: number;
+            /**
+             * Cron
+             * @default
+             */
+            cron: string;
+            /**
+             * Mode
+             * @default fresh
+             * @enum {string}
+             */
+            mode: "fresh" | "threaded";
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Revision */
+            revision?: number | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1275,7 +2219,7 @@ export interface components {
         };
         /**
          * WorkflowDraft
-         * @description 创建或更新 Workflow 时提交的草稿。
+         * @description 创建或更新全局 Workflow 模板时提交的草稿。
          */
         WorkflowDraft: {
             /** Name */
@@ -1287,21 +2231,73 @@ export interface components {
             description: string;
             /** Revision */
             revision?: number | null;
-            /**
-             * Workspace Path
-             * @default
-             */
-            workspace_path: string;
-            /**
-             * Workspace Mode
-             * @default worktree
-             * @enum {string}
-             */
-            workspace_mode: "worktree" | "shared";
             /** Nodes */
             nodes: components["schemas"]["AgentNode"][];
             /** Edges */
             edges?: components["schemas"]["Edge"][];
+        };
+        /**
+         * Workspace
+         * @description 一个默认或项目工作区的登记信息。
+         */
+        Workspace: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @default project
+             * @enum {string}
+             */
+            kind: "scratch" | "project";
+            /** Root Path */
+            root_path: string;
+            /**
+             * Mode
+             * @default worktree
+             * @enum {string}
+             */
+            mode: "worktree" | "shared";
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+        };
+        /**
+         * WorkspaceDraft
+         * @description 创建或编辑工作区时提交的草稿。
+         */
+        WorkspaceDraft: {
+            /** Name */
+            name: string;
+            /** Root Path */
+            root_path: string;
+            /**
+             * Mode
+             * @default worktree
+             * @enum {string}
+             */
+            mode: "worktree" | "shared";
+            /** Revision */
+            revision?: number | null;
         };
     };
     responses: never;
@@ -1583,6 +2579,154 @@ export interface operations {
             };
         };
     };
+    list_agents_api_agents_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"][];
+                };
+            };
+        };
+    };
+    create_agent_api_agents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProfileDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_agent_api_agents__agent_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_agent_api_agents__agent_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentProfileDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_agent_api_agents__agent_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_platforms_api_platforms_get: {
         parameters: {
             query?: never;
@@ -1724,6 +2868,154 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ImportPreview"] | components["schemas"]["ImportResults"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_workspaces_api_workspaces_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"][];
+                };
+            };
+        };
+    };
+    create_workspace_api_workspaces_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_api_workspaces__workspace_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_workspace_api_workspaces__workspace_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Workspace"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_workspace_api_workspaces__workspace_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -1954,6 +3246,7 @@ export interface operations {
         parameters: {
             query?: {
                 workflow_id?: string | null;
+                workspace_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -1968,6 +3261,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RunSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_conversations_api_conversations_get: {
+        parameters: {
+            query?: {
+                workspace_id?: string | null;
+                workflow_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    conversation_detail_api_conversations__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConversationDetail"];
                 };
             };
             /** @description Validation Error */
@@ -2035,6 +3391,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RuntimeRequest"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_api_runs__run_id__nodes__node_run_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                node_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -2185,6 +3575,450 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_chats_api_chats_get: {
+        parameters: {
+            query?: {
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_chat_api_chats_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Conversation"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    chat_detail_api_chats__conversation_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_chat_api_chats__conversation_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_message_api_chats__conversation_id__messages_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChatSend"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatTurn"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_chat_api_chats__conversation_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatRequest"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_chat_api_chats__conversation_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_inbox_api_inbox_get: {
+        parameters: {
+            query?: {
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_triggers_api_triggers_get: {
+        parameters: {
+            query?: {
+                workspace_id?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trigger"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_trigger_api_triggers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggerDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trigger"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_trigger_api_triggers__trigger_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trigger"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_trigger_api_triggers__trigger_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TriggerDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Trigger"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trigger_api_triggers__trigger_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trigger_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    fire_webhook_api_triggers_hooks__token__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
                 };
             };
             /** @description Validation Error */

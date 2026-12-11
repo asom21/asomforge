@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from uuid import uuid4
 
+from asomforge.agent.service import AgentProfileService
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.resources.contracts import Kind
 from asomforge.configuration.resources.service import ConfigurationService
@@ -13,10 +14,16 @@ from asomforge.workflow.repository import WorkflowRepository
 class WorkflowService:
     """处理 Workflow 生命周期并校验节点引用的配置资源。"""
 
-    def __init__(self, repository: WorkflowRepository, configurations: ConfigurationService):
-        """注入 Workflow 仓储和配置服务。"""
+    def __init__(
+        self,
+        repository: WorkflowRepository,
+        configurations: ConfigurationService,
+        agents: AgentProfileService,
+    ):
+        """注入 Workflow 仓储、配置服务和 Agent 配置服务。"""
         self.repository = repository
         self.configurations = configurations
+        self.agents = agents
 
     def list(self) -> list[Workflow]:
         """返回全部 Workflow。"""
@@ -33,8 +40,6 @@ class WorkflowService:
             id=str(uuid4()),
             name=draft.name,
             description=draft.description,
-            workspace_path=draft.workspace_path.strip(),
-            workspace_mode=draft.workspace_mode,
             nodes=draft.nodes,
             edges=draft.edges,
             revision=1,
@@ -53,8 +58,8 @@ class WorkflowService:
             id=current.id,
             name=draft.name,
             description=draft.description,
-            workspace_path=draft.workspace_path.strip(),
-            workspace_mode=draft.workspace_mode,
+            workspace_path=current.workspace_path,
+            workspace_mode=current.workspace_mode,
             nodes=draft.nodes,
             edges=draft.edges,
             revision=current.revision + 1,
@@ -68,11 +73,45 @@ class WorkflowService:
         """删除 Workflow。"""
         self.repository.delete(workflow_id)
 
-    def validate_resources(self, workflow: Workflow) -> None:
-        """校验节点引用的 Skill 存在且启用。"""
+    def resolve_agents(self, workflow: Workflow) -> Workflow:
+        """把节点引用的 Agent 配置展开为本次运行的固定节点配置。"""
+        nodes = []
         for node in workflow.nodes:
+            if not node.profile_id:
+                nodes.append(node)
+                continue
+            profile = self.agents.get(node.profile_id)
+            nodes.append(
+                node.model_copy(
+                    update={
+                        "platform": profile.platform,
+                        "prompt": profile.prompt,
+                        "model": profile.model,
+                        "skill_ids": profile.skill_ids,
+                        "permission_mode": profile.permission_mode,
+                        "allow_questions": profile.allow_questions,
+                    }
+                )
+            )
+        return workflow.model_copy(update={"nodes": nodes})
+
+    def validate_resources(self, workflow: Workflow, require_profiles: bool = True) -> None:
+        """校验节点引用的 Agent 配置和 Skill 存在且可用。"""
+        for node in workflow.nodes:
+            if node.profile_id and require_profiles:
+                profile = self.agents.get(node.profile_id)
+                self.agents.validate_resources(profile)
+                continue
             for skill_id in node.skill_ids:
                 self._require(skill_id, "skills", "Skill", node.name)
+
+    async def is_agent_referenced(self, agent_id: str) -> bool:
+        """判断是否有流程模板节点引用该 Agent 配置。"""
+        return any(
+            node.profile_id == agent_id
+            for workflow in self.repository.list()
+            for node in workflow.nodes
+        )
 
     def _require(self, resource_id: str, kind: Kind, label: str, node_name: str) -> None:
         """读取一个引用资源并检查启用状态。"""

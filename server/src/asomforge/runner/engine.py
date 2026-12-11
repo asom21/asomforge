@@ -1,9 +1,12 @@
-# 调度线性 Workflow、维护运行时请求并调用平台 CLI 适配器。
+# 调度有向图 Workflow、维护运行时请求并调用平台 CLI 适配器。
 # @author tianjun
 import asyncio
+import json
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from uuid import uuid4
 
 from asomforge.configuration.errors import ConfigurationError
@@ -14,9 +17,11 @@ from asomforge.runner.contracts import (
     AnswerRequest,
     Artifact,
     Attempt,
+    Conversation,
     Message,
     NodeContext,
     NodeRun,
+    ReviewRequest,
     Run,
     RunCreate,
     RunDetail,
@@ -29,17 +34,21 @@ from asomforge.runner.store import RunStore
 from asomforge.runner.workspace import prepare_workspace
 from asomforge.workflow.contracts import (
     AgentNode,
+    Edge,
     HandoffContract,
     Workflow,
     normalize_workflow_data,
 )
 from asomforge.workflow.service import WorkflowService
+from asomforge.workspace.contracts import Workspace
+from asomforge.workspace.service import WorkspaceService
 
 RESUME_PROMPT = "继续之前未完成的任务，并给出最终结果。"
+logger = logging.getLogger(__name__)
 
 
 class RunEngine:
-    """执行线性 Workflow，并把 CLI 会话的提问转交给界面回答。"""
+    """执行单起点有向图 Workflow，并把 CLI 会话的提问转交给界面回答。"""
 
     def __init__(
         self,
@@ -49,23 +58,27 @@ class RunEngine:
         artifacts: ArtifactStore,
         runner_factory: Callable[[str], AgentRunner],
         workspace_root: Path,
+        workspaces: WorkspaceService,
     ):
-        """注入运行仓储、配置服务、产物存储、适配器工厂和工作区根目录。"""
+        """注入运行仓储、配置服务、产物存储、适配器工厂和工作区服务。"""
         self.store = store
         self.workflows = workflows
         self.configurations = configurations
         self.artifacts = artifacts
         self.runner_factory = runner_factory
         self.workspace_root = workspace_root
+        self.workspaces = workspaces
         self.tasks: dict[str, asyncio.Task] = {}
         self.pending: dict[str, asyncio.Future[SessionAnswer]] = {}
 
     async def start_run(self, workflow_id: str, request: RunCreate) -> Run:
-        """准备工作区并启动一个后台 Run。"""
+        """解析执行工作区并启动一个后台 Run。"""
         workflow = self.workflows.get(workflow_id)
-        if not workflow.workspace_path.strip():
-            raise ConfigurationError("请先在流程设置中指定项目工作区")
         self.workflows.validate_resources(workflow)
+        workflow = self.workflows.resolve_agents(workflow)
+        workspace_record = self.workspaces.resolve_for_run(
+            request.workspace_id, workflow.workspace_path, workflow.workspace_mode
+        )
         ordered = workflow.ordered()
         now = datetime.now(UTC)
         run = Run(
@@ -75,11 +88,12 @@ class RunEngine:
             title=(request.title or request.input.strip()[:40] or "未命名运行"),
             input=request.input,
             status="running",
+            workspace_id=workspace_record.id,
             created_at=now,
             started_at=now,
         )
         workspace = await prepare_workspace(
-            self.workspace_root, run.id, workflow.workspace_path, workflow.workspace_mode
+            self.workspace_root, run.id, workspace_record.root_path, workspace_record.mode
         )
         run = run.model_copy(
             update={
@@ -88,23 +102,64 @@ class RunEngine:
                 "workspace_branch": workspace.branch,
             }
         )
-        nodes = [
-            NodeRun(
-                id=str(uuid4()),
-                run_id=run.id,
-                node_id=node.id,
-                name=node.name,
-                order_index=index,
-                status="ready" if index == 0 else "pending",
-                created_at=now,
+        reused = await self._reused_conversations(request, workflow, workspace_record.id)
+        nodes = []
+        conversations = []
+        for index, node in enumerate(ordered):
+            conversation_id = reused.get(node.id, "")
+            if not conversation_id:
+                conversation = Conversation(
+                    id=str(uuid4()),
+                    workspace_id=workspace_record.id,
+                    workflow_id=workflow.id,
+                    node_id=node.id,
+                    title=f"{workflow.name} · {node.name}",
+                    agent_profile_id=node.profile_id,
+                    agent_name=node.name,
+                    last_run_id=run.id,
+                    created_at=now,
+                    updated_at=now,
+                )
+                conversations.append(conversation)
+                conversation_id = conversation.id
+            nodes.append(
+                NodeRun(
+                    id=str(uuid4()),
+                    run_id=run.id,
+                    node_id=node.id,
+                    conversation_id=conversation_id,
+                    name=node.name,
+                    order_index=index,
+                    status="pending",
+                    created_at=now,
+                )
             )
-            for index, node in enumerate(ordered)
-        ]
-        await self.store.create_run(run, nodes, workflow.model_dump_json())
+        await self.store.create_run(run, nodes, workflow.model_dump_json(), conversations)
         await self._event(run.id, None, "run.updated", {"status": run.status})
-        await self._event(run.id, nodes[0].id, "node.updated", {"status": "ready"})
         self._spawn(run.id, self._run_from(run.id, None))
         return run
+
+    async def _reused_conversations(
+        self, request: RunCreate, workflow: Workflow, workspace_id: str
+    ) -> dict[str, str]:
+        """校验来源运行并返回按节点复用的对话线程。"""
+        if not request.continue_run_id:
+            return {}
+        source = await self.store.get_run(request.continue_run_id)
+        if source.status in ("running", "waiting_input", "waiting_review"):
+            raise ConfigurationError("运行尚未结束，暂不能复用其对话", 409)
+        if source.workflow_id != workflow.id:
+            raise ConfigurationError("只能复用同一流程模板的历史对话", 409)
+        if source.workspace_id != workspace_id:
+            raise ConfigurationError("只能复用同一工作区中的历史对话", 409)
+        reused = {
+            node.node_id: node.conversation_id
+            for node in await self.store.get_node_runs(source.id)
+            if node.conversation_id
+        }
+        if not reused:
+            raise ConfigurationError("该运行没有可复用的对话线程", 409)
+        return reused
 
     async def detail(self, run_id: str) -> RunDetail:
         """组装运行详情、请求历史和固定定义。"""
@@ -115,6 +170,7 @@ class RunEngine:
             nodes=await self.store.get_node_runs(run_id),
             attempts=await self.store.list_attempts(run_id),
             messages=await self.store.list_messages(run_id),
+            conversations=await self.store.list_run_conversations(run_id),
             artifacts=await self.store.list_artifacts(run_id),
             requests=await self.store.list_requests(run_id),
             pending_request=await self.store.get_pending_request(run_id),
@@ -149,6 +205,50 @@ class RunEngine:
             )
         return answered
 
+    async def review(self, run_id: str, node_run_id: str, request: ReviewRequest) -> None:
+        """处理待确认节点：通过后继续，或带反馈在同一会话中重做。"""
+        run = await self.store.get_run(run_id)
+        node_run = await self.store.get_node_run(node_run_id)
+        if node_run.run_id != run.id:
+            raise ConfigurationError("节点运行不属于该 Run", 404)
+        if node_run.status != "waiting_review" or run.status != "waiting_review":
+            raise ConfigurationError("该节点不在待确认状态", 409)
+        now = datetime.now(UTC)
+        if request.action == "approve":
+            await self.store.update_node_run(
+                node_run.id,
+                status="succeeded",
+                review_status="approved",
+                reviewed_at=now,
+                finished_at=now,
+                error=None,
+            )
+            await self.store.update_run(run.id, status="running", error=None, finished_at=None)
+            await self._event(run.id, node_run.id, "node.updated", {"status": "succeeded"})
+            await self._event(run.id, None, "run.updated", {"status": "running"})
+            self._spawn(run.id, self._run_from(run.id, None))
+            return
+
+        feedback = request.feedback.strip()
+        if not feedback:
+            raise ConfigurationError("要求修改时请填写反馈", 422)
+        session_id = ""
+        if node_run.current_attempt_id:
+            session_id = (await self.store.get_attempt(node_run.current_attempt_id)).session_id
+        await self.store.update_node_run(
+            node_run.id,
+            status="running",
+            review_status="changes",
+            review_feedback=feedback,
+            reviewed_at=now,
+            finished_at=None,
+            error=None,
+        )
+        await self.store.update_run(run.id, status="running", error=None, finished_at=None)
+        await self._event(run.id, node_run.id, "node.updated", {"status": "running"})
+        await self._event(run.id, None, "run.updated", {"status": "running"})
+        self._spawn(run.id, self._run_from(run.id, node_run.node_id, session_id, feedback))
+
     async def retry(self, run_id: str, node_run_id: str) -> None:
         """为失败节点创建新的执行尝试。"""
         run = await self.store.get_run(run_id)
@@ -171,13 +271,15 @@ class RunEngine:
         workflow = await self._workflow_for(run)
         if workflow is None:
             raise ConfigurationError("流程定义不存在，无法恢复运行")
-        self.workflows.validate_resources(workflow)
+        self.workflows.validate_resources(workflow, require_profiles=False)
         if not run.workspace_path or not Path(run.workspace_path).is_dir():
+            record = self._workspace_record(run, workflow)
             workspace = await prepare_workspace(
-                self.workspace_root, run.id, workflow.workspace_path, workflow.workspace_mode
+                self.workspace_root, run.id, record.root_path, record.mode
             )
             await self.store.update_run(
                 run.id,
+                workspace_id=record.id,
                 workspace_path=str(workspace.path),
                 workspace_mode=workspace.mode,
                 workspace_branch=workspace.branch,
@@ -187,7 +289,8 @@ class RunEngine:
             (
                 node
                 for node in workflow.ordered()
-                if node_runs[node.id].status not in ("succeeded", "canceled")
+                if node.id in node_runs
+                and node_runs[node.id].status not in ("succeeded", "skipped", "canceled")
             ),
             None,
         )
@@ -197,6 +300,11 @@ class RunEngine:
         session_id = ""
         if node_run.current_attempt_id:
             session_id = (await self.store.get_attempt(node_run.current_attempt_id)).session_id
+        for item in node_runs.values():
+            if item.id == node_run.id or item.status in ("succeeded", "skipped", "canceled"):
+                continue
+            if item.status in ("running", "waiting_input", "interrupted"):
+                await self.store.update_node_run(item.id, status="pending", finished_at=None)
         await self.store.update_run(run.id, status="running", error=None, finished_at=None)
         await self.store.update_node_run(node_run.id, status="ready", error=None, finished_at=None)
         await self._event(run.id, node_run.id, "run.updated", {"status": "running"})
@@ -217,7 +325,13 @@ class RunEngine:
                 pass
         now = datetime.now(UTC)
         for node_run in await self.store.get_node_runs(run_id):
-            if node_run.status in ("running", "waiting_input", "ready", "pending"):
+            if node_run.status in (
+                "running",
+                "waiting_input",
+                "waiting_review",
+                "ready",
+                "pending",
+            ):
                 await self.store.update_node_run(node_run.id, status="canceled", finished_at=now)
                 if node_run.current_attempt_id:
                     await self.store.update_attempt(
@@ -226,6 +340,39 @@ class RunEngine:
         await self.store.cancel_pending_requests(run_id)
         await self.store.update_run(run_id, status="canceled", finished_at=now)
         await self._event(run_id, None, "run.canceled", {"status": "canceled"})
+
+    async def recover_interrupted(self) -> int:
+        """自动恢复应用停止前中断且保存了原生会话的 Run，每个 Run 只尝试一次。"""
+        recovered = 0
+        for run in await self.store.list_interrupted_runs():
+            workflow = await self._workflow_for(run)
+            if workflow is None:
+                continue
+            node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
+            target = next(
+                (
+                    node_runs[node.id]
+                    for node in workflow.ordered()
+                    if node.id in node_runs
+                    and node_runs[node.id].status not in ("succeeded", "canceled")
+                ),
+                None,
+            )
+            if target is None or not target.current_attempt_id:
+                continue
+            attempt = await self.store.get_attempt(target.current_attempt_id)
+            if not attempt.session_id:
+                continue
+            await self.store.update_run(run.id, auto_recovered=1)
+            try:
+                await self.resume(run.id)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("自动恢复运行失败：%s", run.id)
+                continue
+            recovered += 1
+        return recovered
 
     async def shutdown(self) -> None:
         """停止后台任务并把未完成的运行标记为中断。"""
@@ -238,24 +385,32 @@ class RunEngine:
         self.pending.clear()
         await self.store.interrupt_unfinished()
 
-    async def _run_from(self, run_id: str, node_id: str | None, session_id: str = "") -> None:
-        """从起点或指定节点推进链路，并处理未捕获异常。"""
+    async def _run_from(
+        self,
+        run_id: str,
+        node_id: str | None,
+        session_id: str = "",
+        feedback: str = "",
+    ) -> None:
+        """按图推进链路，并处理未捕获异常。"""
         try:
             run = await self.store.get_run(run_id)
             workflow = await self._workflow_for(run)
             if workflow is None:
                 raise ConfigurationError("流程定义不存在，无法继续运行")
-            index = 0
-            if node_id is not None:
-                ordered = workflow.ordered()
-                index = next((i for i, node in enumerate(ordered) if node.id == node_id), -1)
-                if index < 0:
-                    raise ConfigurationError("节点已不在当前流程中，无法继续运行")
-            await self._execute_from(run, workflow, index, session_id)
+            await self._execute_graph(run, workflow, node_id, session_id, feedback)
         except asyncio.CancelledError:
             raise
         except Exception as error:
             await self._fail_run(run_id, error)
+
+    def _workspace_record(self, run: Run, workflow: Workflow) -> Workspace:
+        """读取 Run 绑定的工作区，旧记录回退到流程遗留目录或默认工作区。"""
+        if run.workspace_id:
+            return self.workspaces.get(run.workspace_id)
+        return self.workspaces.resolve_for_run(
+            None, workflow.workspace_path, workflow.workspace_mode
+        )
 
     async def _workflow_for(self, run: Run) -> Workflow | None:
         """优先返回 Run 启动时的定义，旧记录回退到当前文件。"""
@@ -269,27 +424,133 @@ class RunEngine:
                 return None
             raise
 
-    async def _execute_from(
-        self, run: Run, workflow: Workflow, start_index: int, session_id: str = ""
+    async def _execute_graph(
+        self,
+        run: Run,
+        workflow: Workflow,
+        start_node_id: str | None = None,
+        session_id: str = "",
+        feedback: str = "",
     ) -> None:
-        """从指定节点开始按线性顺序推进。"""
-        ordered = workflow.ordered()
-        node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
-        for index, node in enumerate(ordered[start_index:], start=start_index):
-            node_run = node_runs[node.id]
-            if node_run.status == "succeeded":
+        """并发推进就绪节点，直到完成、失败或挂起等待确认。"""
+        forced = start_node_id
+        while True:
+            current = await self.store.get_run(run.id)
+            if current.status in ("failed", "interrupted", "canceled"):
+                return
+            node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
+            ready, skipped, waiting = await self._next_ready(workflow, node_runs)
+            if skipped:
+                now = datetime.now(UTC)
+                for item in skipped:
+                    await self.store.update_node_run(item.id, status="skipped", finished_at=now)
+                    await self._event(run.id, item.id, "node.updated", {"status": "skipped"})
                 continue
-            if node_run.status == "canceled":
+            params: dict[str, tuple[str, str]] = {}
+            if forced is not None:
+                node = next((item for item in workflow.ordered() if item.id == forced), None)
+                if node is None:
+                    raise ConfigurationError("节点已不在当前流程中，无法继续运行")
+                node_run = node_runs.get(node.id)
+                forced = None
+                if node_run is None or node_run.status in ("succeeded", "skipped", "canceled"):
+                    continue
+                ready = [node]
+                params[node.id] = (session_id, feedback)
+            if not ready:
+                if waiting:
+                    return
+                unresolved = [
+                    item
+                    for item in node_runs.values()
+                    if item.status not in ("succeeded", "skipped", "canceled")
+                ]
+                if unresolved:
+                    raise ConfigurationError("没有可执行节点，流程状态不完整")
+                now = datetime.now(UTC)
+                await self.store.update_run(run.id, status="succeeded", finished_at=now, error=None)
+                await self._event(run.id, None, "run.updated", {"status": "succeeded"})
+                await self._event(run.id, None, "run.completed", {"status": "succeeded"})
                 return
-            resumed = session_id if index == start_index else ""
-            outcome = await self._execute_node(run, workflow, node, node_run, resumed)
-            if outcome != "completed":
+            outcomes = await self._execute_ready(run, workflow, ready, node_runs, params)
+            if any(outcome != "completed" for outcome in outcomes):
                 return
-        await self.store.update_run(
-            run.id, status="succeeded", finished_at=datetime.now(UTC), error=None
-        )
-        await self._event(run.id, None, "run.updated", {"status": "succeeded"})
-        await self._event(run.id, None, "run.completed", {"status": "succeeded"})
+
+    async def _next_ready(
+        self, workflow: Workflow, node_runs: dict[str, NodeRun]
+    ) -> tuple[list[AgentNode], list[NodeRun], bool]:
+        """计算可执行节点、应跳过节点以及是否仍有待确认节点。"""
+        ready: list[AgentNode] = []
+        skipped: list[NodeRun] = []
+        waiting = False
+        for node in workflow.ordered():
+            node_run = node_runs.get(node.id)
+            if node_run is None:
+                continue
+            if node_run.status in ("succeeded", "skipped", "canceled"):
+                continue
+            if node_run.status in ("running", "waiting_input", "waiting_review"):
+                waiting = waiting or node_run.status == "waiting_review"
+                continue
+            incoming = workflow.incoming_edges(node.id)
+            if not incoming:
+                ready.append(node)
+                continue
+            sources = [(edge, node_runs.get(edge.source)) for edge in incoming]
+            if any(
+                source is None or source.status not in ("succeeded", "skipped", "canceled")
+                for _, source in sources
+            ):
+                continue
+            active = False
+            for edge, source in sources:
+                if source.status != "succeeded":
+                    continue
+                if await self._edge_active(edge, source):
+                    active = True
+                    break
+            if active:
+                ready.append(node)
+            else:
+                skipped.append(node_run)
+        return ready, skipped, waiting
+
+    async def _edge_active(self, edge: Edge, source_run: NodeRun) -> bool:
+        """判断源节点成功后这条边是否按条件激活。"""
+        if edge.condition is None:
+            return True
+        if not source_run.output_artifact_id:
+            return False
+        artifact = await self.store.get_artifact(source_run.run_id, source_run.output_artifact_id)
+        try:
+            data = json.loads(self.artifacts.read(artifact.path))
+        except ValueError:
+            return False
+        value: Any = data
+        for part in edge.condition.field.split("."):
+            if not isinstance(value, dict) or part not in value:
+                return False
+            value = value[part]
+        return _condition_text(value) == edge.condition.equals
+
+    async def _execute_ready(
+        self,
+        run: Run,
+        workflow: Workflow,
+        nodes: list[AgentNode],
+        node_runs: dict[str, NodeRun],
+        params: dict[str, tuple[str, str]],
+    ) -> list[str]:
+        """并发执行一批就绪节点，保留每个节点的执行结论。"""
+
+        async def execute(node: AgentNode) -> str:
+            """执行一个节点并返回结论。"""
+            session_id, feedback = params.get(node.id, ("", ""))
+            return await self._execute_node(
+                run, workflow, node, node_runs[node.id], session_id, feedback
+            )
+
+        return list(await asyncio.gather(*(execute(node) for node in nodes)))
 
     async def _execute_node(
         self,
@@ -298,8 +559,9 @@ class RunEngine:
         node: AgentNode,
         node_run: NodeRun,
         session_id: str = "",
+        feedback: str = "",
     ) -> str:
-        """执行单个节点并返回 completed、interrupted 或 failed。"""
+        """执行单个节点并返回完成、待确认、中断或失败。"""
         now = datetime.now(UTC)
         await self.store.update_node_run(node_run.id, status="running", started_at=now, error=None)
         await self._event(run.id, node_run.id, "node.updated", {"status": "running"})
@@ -330,7 +592,11 @@ class RunEngine:
 
         try:
             runner = self.runner_factory(node.platform)
-            context = await self._build_context(run, workflow, node, node_run, attempt, session_id)
+            if feedback:
+                await emit(AgentMessage(role="user", content=feedback))
+            context = await self._build_context(
+                run, workflow, node, node_run, attempt, session_id, feedback
+            )
             result = await runner.run(context, emit, ask)
         except asyncio.CancelledError:
             raise
@@ -352,6 +618,13 @@ class RunEngine:
         if not result.final_text.strip():
             await self._fail_node(run, node_run, attempt, "节点没有产生最终文本")
             return "failed"
+        current = await self.store.get_run(run.id)
+        if current.status in ("failed", "canceled", "interrupted"):
+            await self.store.update_node_run(
+                node_run.id, status="canceled", finished_at=datetime.now(UTC)
+            )
+            await self._event(run.id, node_run.id, "node.updated", {"status": "canceled"})
+            return "canceled"
         return await self._complete_node(run, workflow, node, node_run, attempt, result.final_text)
 
     async def _ask(
@@ -416,9 +689,9 @@ class RunEngine:
         attempt: Attempt,
         final_text: str,
     ) -> str:
-        """写入产物并标记节点成功。"""
-        outgoing = workflow.outgoing(node.id)
-        contract = outgoing.contract if outgoing else HandoffContract(format="text")
+        """写入产物，并按节点策略等待确认或直接完成。"""
+        outgoing = workflow.outgoing_edges(node.id)
+        contract = outgoing[0].contract if outgoing else HandoffContract(format="text")
         try:
             path, size, sha256, contract_data = self.artifacts.write(
                 run.id, node_run.id, contract.format, final_text, contract
@@ -438,14 +711,11 @@ class RunEngine:
             contract=contract_data,
         )
         await self.store.add_artifact(artifact)
-        await self.store.update_attempt(
-            attempt.id, status="succeeded", finished_at=datetime.now(UTC)
-        )
+        now = datetime.now(UTC)
+        await self.store.update_attempt(attempt.id, status="succeeded", finished_at=now)
         await self.store.update_node_run(
             node_run.id,
-            status="succeeded",
             output_artifact_id=artifact.id,
-            finished_at=datetime.now(UTC),
             error=None,
         )
         await self._event(
@@ -453,6 +723,29 @@ class RunEngine:
             node_run.id,
             "artifact.created",
             {"artifact_id": artifact.id, "format": artifact.format, "path": artifact.path},
+        )
+        if node.completion_mode == "confirm":
+            await self.store.update_node_run(
+                node_run.id,
+                status="waiting_review",
+                review_status="pending",
+                review_feedback="",
+                reviewed_at=None,
+                finished_at=None,
+            )
+            await self.store.update_run(
+                run.id, status="waiting_review", error=None, finished_at=None
+            )
+            await self._event(run.id, node_run.id, "node.updated", {"status": "waiting_review"})
+            await self._event(run.id, None, "run.updated", {"status": "waiting_review"})
+            return "waiting_review"
+        await self.store.update_node_run(
+            node_run.id,
+            status="succeeded",
+            review_status="approved",
+            reviewed_at=now,
+            finished_at=now,
+            error=None,
         )
         await self._event(run.id, node_run.id, "node.updated", {"status": "succeeded"})
         return "completed"
@@ -465,26 +758,47 @@ class RunEngine:
         node_run: NodeRun,
         attempt: Attempt,
         session_id: str,
+        feedback: str = "",
     ) -> NodeContext:
-        """解析上游产物、节点提示词和 Skill 文件。"""
-        incoming = workflow.incoming(node.id)
-        if session_id:
-            input_text = RESUME_PROMPT
-        elif incoming is None:
-            input_text = run.input
-        else:
-            source = next(
-                item
-                for item in await self.store.get_node_runs(run.id)
-                if item.node_id == incoming.source
+        """解析激活的上游产物、节点提示词和 Skill 文件。"""
+        incoming = workflow.incoming_edges(node.id)
+        if feedback and not session_id and node_run.output_artifact_id:
+            previous = await self.store.get_artifact(run.id, node_run.output_artifact_id)
+            input_text = (
+                f"上一轮结果：\n{self.artifacts.read(previous.path)}\n\n用户反馈：{feedback}"
             )
-            if not source.output_artifact_id:
-                raise ConfigurationError("上游节点没有可用产物")
-            artifact = await self.store.get_artifact(run.id, source.output_artifact_id)
-            input_text = self.artifacts.read(artifact.path)
-            await self.store.update_node_run(node_run.id, input_artifact_id=artifact.id)
-        outgoing = workflow.outgoing(node.id)
-        output_contract = outgoing.contract if outgoing else HandoffContract(format="text")
+        elif feedback:
+            input_text = feedback
+        elif session_id:
+            input_text = RESUME_PROMPT
+        else:
+            sources = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
+            active = []
+            for edge in incoming:
+                source = sources.get(edge.source)
+                if source is None or source.status != "succeeded":
+                    continue
+                if await self._edge_active(edge, source):
+                    active.append(source)
+            if not active:
+                input_text = run.input
+            else:
+                loaded = []
+                for source in active:
+                    if not source.output_artifact_id:
+                        raise ConfigurationError("上游节点没有可用产物")
+                    artifact = await self.store.get_artifact(run.id, source.output_artifact_id)
+                    loaded.append((source, self.artifacts.read(artifact.path), artifact))
+                if len(loaded) == 1:
+                    source, content, artifact = loaded[0]
+                    input_text = content
+                    await self.store.update_node_run(node_run.id, input_artifact_id=artifact.id)
+                else:
+                    input_text = "\n\n".join(
+                        f"## {source.name}\n{content}" for source, content, _ in loaded
+                    )
+        outgoing = workflow.outgoing_edges(node.id)
+        output_contract = outgoing[0].contract if outgoing else HandoffContract(format="text")
         system_prompt = self._system_prompt(node, output_contract)
         skill_files: dict[str, bytes] = {}
         skill_refs = []
@@ -540,6 +854,7 @@ class RunEngine:
             run_id=run.id,
             node_run_id=node_run.id,
             attempt_id=attempt.id,
+            conversation_id=node_run.conversation_id,
             seq=0,
             role=item.role,
             content=item.content,
@@ -548,6 +863,7 @@ class RunEngine:
             tool_calls=item.tool_calls or None,
         )
         stored = await self.store.add_message(message)
+        await self.store.touch_conversation(node_run.conversation_id, run.id)
         count = await self.store.count_messages(attempt.id)
         await self.store.update_attempt(attempt.id, message_count=count)
         await self._event(
@@ -594,7 +910,13 @@ class RunEngine:
         message = _safe_message(error)
         now = datetime.now(UTC)
         for node_run in await self.store.get_node_runs(run_id):
-            if node_run.status not in ("running", "waiting_input", "ready", "pending"):
+            if node_run.status not in (
+                "running",
+                "waiting_input",
+                "waiting_review",
+                "ready",
+                "pending",
+            ):
                 continue
             await self.store.update_node_run(
                 node_run.id, status="failed", finished_at=now, error=message
@@ -624,6 +946,17 @@ class RunEngine:
     ) -> None:
         """写入一条运行事件。"""
         await self.store.add_event(run_id, node_run_id, event_type, payload)
+
+
+def _condition_text(value: Any) -> str:
+    """把 JSON 值转换为条件比较使用的文本。"""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if value is None:
+        return "null"
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return str(value)
 
 
 def _safe_message(error: Exception) -> str:

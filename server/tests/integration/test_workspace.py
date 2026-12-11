@@ -1,6 +1,7 @@
 # 验证 git worktree、非 git 回退和启动中断状态核查。
 # @author tianjun
 import shutil
+import sqlite3
 import subprocess
 from datetime import UTC, datetime
 from uuid import uuid4
@@ -88,6 +89,24 @@ async def test_startup_marks_unfinished_runs_and_requests_interrupted(tmp_path):
     assert (await store.get_run(run.id)).status == "interrupted"
     assert (await store.get_node_run(node.id)).status == "interrupted"
     assert (await store.get_attempt(attempt.id)).status == "interrupted"
+
+
+@pytest.mark.asyncio
+async def test_old_messages_table_is_migrated_before_conversation_index(tmp_path):
+    path = tmp_path / "runs" / "runs.sqlite3"
+    path.parent.mkdir(parents=True)
+    with sqlite3.connect(path) as db:
+        db.execute(
+            "CREATE TABLE messages (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, "
+            "node_run_id TEXT NOT NULL, attempt_id TEXT NOT NULL, seq INTEGER NOT NULL, "
+            "role TEXT NOT NULL, content TEXT NOT NULL, tool_name TEXT, tool_call_id TEXT, "
+            "tool_calls TEXT, created_at TEXT NOT NULL)"
+        )
+    store = RunStore(path)
+    await store.list_runs()
+    with sqlite3.connect(path) as db:
+        columns = {row[1] for row in db.execute("PRAGMA table_info(messages)")}
+    assert "conversation_id" in columns
 
 
 async def seed_pending_request(store: RunStore, request_id: str) -> RuntimeRequest:
