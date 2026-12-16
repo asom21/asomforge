@@ -1,4 +1,4 @@
-// 创建或编辑项目工作区，登记本地目录与隔离方式。
+// 创建或编辑项目工作区，登记本地目录。
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
@@ -16,14 +16,12 @@ export function WorkspaceDialog({
 }) {
   const [name, setName] = useState(workspace?.name ?? '');
   const [rootPath, setRootPath] = useState(workspace?.root_path ?? '');
-  const [mode, setMode] = useState<'worktree' | 'shared'>(workspace?.mode ?? 'worktree');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setName(workspace?.name ?? '');
     setRootPath(workspace?.root_path ?? '');
-    setMode(workspace?.mode ?? 'worktree');
     setError('');
   }, [workspace]);
 
@@ -37,14 +35,9 @@ export function WorkspaceDialog({
         ? await workspacesApi.update(workspace.id, {
             name: name.trim(),
             root_path: rootPath.trim(),
-            mode,
             revision: workspace.revision,
           })
-        : await workspacesApi.create({
-            name: name.trim(),
-            root_path: rootPath.trim(),
-            mode,
-          });
+        : await workspacesApi.create({ name: name.trim(), root_path: rootPath.trim() });
       onSaved(saved);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -84,17 +77,9 @@ export function WorkspaceDialog({
               placeholder="本地项目目录的绝对路径"
               spellCheck={false}
             />
-            <small>Agent 会在这个目录中执行；目录需要已经存在。</small>
-          </label>
-          <label className="wf-field">
-            <span>工作区隔离</span>
-            <select
-              value={mode}
-              onChange={(event) => setMode(event.target.value as 'worktree' | 'shared')}
-            >
-              <option value="worktree">Git worktree · 每次运行独立分支</option>
-              <option value="shared">共享目录 · 所有运行直接写入项目</option>
-            </select>
+            <small>
+              git 项目中每个组织实例会独占一个稳定 worktree 和分支；非 git 目录只能安装一个实例。
+            </small>
           </label>
           {error && (
             <div className="error-box" role="alert">
@@ -103,7 +88,7 @@ export function WorkspaceDialog({
           )}
         </div>
         <footer className="dialog-footer">
-          <span className="muted">工作区是流程模板的运行位置</span>
+          <span className="muted">独立对话直接在工作区根目录执行</span>
           <div>
             <button type="button" onClick={onClose} disabled={saving}>
               取消

@@ -1,111 +1,161 @@
-// 在 Workflow JSON 与 React Flow 节点、连线之间转换。
+// 在组织定义、运行记录与 React Flow 节点、连线之间转换数据。
 import { MarkerType, type Edge as FlowEdge, type Node } from '@xyflow/react';
-import type {
-  AgentNode,
-  Edge,
-  EdgeCondition,
-  HandoffContract,
-  NodeRun,
-  Workflow,
-} from '../../api/workflows';
+import type { AgentCard, AgentNode, Edge, Organization } from '../../api/organizations';
+import type { Handoff, NodeRun } from '../../api/runs';
 
 export type AgentNodeData = {
   node: AgentNode;
+  card?: AgentCard;
   status?: NodeRun['status'];
   attemptCount?: number;
+  visitCount?: number;
+  latestVisitNo?: number;
+  active?: boolean;
+  readOnly?: boolean;
   [key: string]: unknown;
 };
+
+export type EdgePulse = { id: number; from: string; to: string };
+
 export type FlowEdgeData = {
-  contract: HandoffContract;
-  condition?: EdgeCondition | null;
+  edge: Edge;
+  bend?: number;
+  count?: number;
+  active?: boolean;
+  pulse?: EdgePulse | null;
+  showBadge?: boolean;
+  onBadgeClick?: (edgeId: string) => void;
   [key: string]: unknown;
 };
 
 export const nodeStatusLabels: Record<string, string> = {
   pending: '等待',
-  ready: '就绪',
   running: '执行中',
   waiting_input: '等待回答',
   waiting_review: '待确认',
-  interrupted: '已中断',
+  handed_off: '已交接',
   succeeded: '已完成',
-  skipped: '已跳过',
   failed: '失败',
   canceled: '已取消',
+  interrupted: '已中断',
 };
 
-const edgeStatusColors: Partial<Record<NodeRun['status'], string>> = {
-  succeeded: 'var(--success)',
-  failed: 'var(--danger)',
-  waiting_input: 'var(--warning)',
-  waiting_review: 'var(--warning)',
-  interrupted: 'var(--warning)',
-};
+const ACTIVE_NODE_STATUSES = new Set(['pending', 'running', 'waiting_input', 'waiting_review']);
 
-function edgeColor(status?: NodeRun['status']): string {
-  return (status && edgeStatusColors[status]) || 'var(--edge)';
+export function nodeActive(status?: string): boolean {
+  return !!status && ACTIVE_NODE_STATUSES.has(status);
 }
 
-export function defaultContract(): HandoffContract {
-  return { format: 'text', json_schema: null };
+function edgeBends(edges: Edge[]): Map<string, number> {
+  const pairs = new Set(edges.map((edge) => `${edge.source}->${edge.target}`));
+  const bends = new Map<string, number>();
+  for (const edge of edges) {
+    if (!pairs.has(`${edge.target}->${edge.source}`)) {
+      bends.set(edge.id, 0);
+      continue;
+    }
+    bends.set(edge.id, edge.source < edge.target ? -64 : 64);
+  }
+  return bends;
 }
 
-export function toFlowNodes(workflow: Workflow): Node<AgentNodeData>[] {
-  return workflow.nodes.map((node) => ({
+export function toEditorNodes(organization: Organization): Node<AgentNodeData>[] {
+  return organization.nodes.map((node) => ({
     id: node.id,
     type: 'agent',
-    position: {
-      x: node.position?.x ?? 0,
-      y: node.position?.y ?? 0,
-    },
+    position: { x: node.position?.x ?? 0, y: node.position?.y ?? 0 },
+    width: node.width ?? 238,
+    ...(node.height ? { height: node.height } : {}),
     data: { node },
   }));
 }
 
-export function edgeLabel(contract: HandoffContract, condition?: EdgeCondition | null): string {
-  if (condition) return `${condition.field}=${condition.equals}`;
-  return contract.format;
+export function toEditorEdges(organization: Organization): FlowEdge<FlowEdgeData>[] {
+  const sourceEdges = organization.edges ?? [];
+  const bends = edgeBends(sourceEdges);
+  return sourceEdges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    type: 'agentEdge',
+    data: { edge, bend: bends.get(edge.id) ?? 0, showBadge: false },
+    markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--edge)' },
+    style: { stroke: 'var(--edge)', strokeWidth: 1.6 },
+  }));
 }
 
-export function toFlowEdges(workflow: Workflow): FlowEdge<FlowEdgeData>[] {
-  return (workflow.edges ?? []).map((edge) => {
-    const contract = edge.contract ?? defaultContract();
-    return {
-      id: edge.id,
-      source: edge.source,
-      target: edge.target,
-      type: 'smoothstep',
-      label: edgeLabel(contract, edge.condition),
-      data: { contract, condition: edge.condition ?? null },
-      markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--edge)' },
-      style: { stroke: 'var(--edge)' },
-    };
-  });
-}
-
-export function toRunNodes(workflow: Workflow, nodeRuns: NodeRun[]): Node<AgentNodeData>[] {
-  const byNode = new Map(nodeRuns.map((item) => [item.node_id, item]));
-  return toFlowNodes(workflow).map((flowNode) => {
-    const run = byNode.get(flowNode.id);
+export function toRunNodes(
+  organization: Organization,
+  cards: Record<string, AgentCard>,
+  visits: NodeRun[],
+): Node<AgentNodeData>[] {
+  const byNode = new Map<string, NodeRun[]>();
+  for (const visit of visits) {
+    byNode.set(visit.node_id, [...(byNode.get(visit.node_id) ?? []), visit]);
+  }
+  return toEditorNodes(organization).map((flowNode) => {
+    const list = byNode.get(flowNode.id) ?? [];
+    const latest = list.at(-1);
     return {
       ...flowNode,
       data: {
         node: flowNode.data.node,
-        status: run?.status,
-        attemptCount: run?.attempt_count,
+        card: cards[flowNode.id],
+        status: latest?.status,
+        attemptCount: latest?.attempt_count,
+        visitCount: list.length,
+        latestVisitNo: latest?.visit_no ?? 0,
+        active: list.some((item) => nodeActive(item.status)),
+        readOnly: true,
       },
     };
   });
 }
 
-export function toRunEdges(workflow: Workflow, nodeRuns: NodeRun[]): FlowEdge<FlowEdgeData>[] {
-  const byNode = new Map(nodeRuns.map((item) => [item.node_id, item]));
-  return toFlowEdges(workflow).map((flowEdge) => {
-    const color = edgeColor(byNode.get(flowEdge.target)?.status);
+export function toRunEdges(
+  organization: Organization,
+  visits: NodeRun[],
+  handoffs: Handoff[],
+  options: {
+    pulses?: Record<string, EdgePulse>;
+    onBadgeClick?: (edgeId: string) => void;
+  } = {},
+): FlowEdge<FlowEdgeData>[] {
+  const sourceEdges = organization.edges ?? [];
+  const bends = edgeBends(sourceEdges);
+  const statusByNode = new Map<string, string>();
+  for (const visit of visits) statusByNode.set(visit.node_id, visit.status);
+  return sourceEdges.map((edge) => {
+    const count = handoffs.filter(
+      (item) =>
+        item.source_node_id === edge.source &&
+        item.target_node_id === edge.target &&
+        (item.status === 'pending' || item.status === 'consumed'),
+    ).length;
+    const sourceStatus = statusByNode.get(edge.source);
+    const targetStatus = statusByNode.get(edge.target);
+    const active =
+      !!options.pulses?.[edge.id] ||
+      (count > 0 &&
+        (sourceStatus === 'handed_off' || sourceStatus === 'running') &&
+        targetStatus !== 'canceled');
+    const color = active ? 'var(--ink)' : 'var(--edge)';
     return {
-      ...flowEdge,
+      id: edge.id,
+      source: edge.source,
+      target: edge.target,
+      type: 'agentEdge',
+      data: {
+        edge,
+        bend: bends.get(edge.id) ?? 0,
+        count,
+        active,
+        showBadge: true,
+        pulse: options.pulses?.[edge.id] ?? null,
+        onBadgeClick: options.onBadgeClick,
+      },
       markerEnd: { type: MarkerType.ArrowClosed, color },
-      style: { stroke: color },
+      style: { stroke: color, strokeWidth: active ? 2.4 : 1.5 },
     };
   });
 }
@@ -115,14 +165,16 @@ export function newAgentNode(index: number): AgentNode {
     id: crypto.randomUUID(),
     profile_id: '',
     name: `Agent ${index + 1}`,
-    platform: 'codex',
-    prompt: '你负责完成当前节点的工作，并把结果整理为最终产物。',
+    platform: 'claude_code',
+    prompt:
+      '你负责完成当前节点的工作。\n需要输入：上游交接摘要与工作区文件\n产出：本节点的最终结果',
     model: '',
     skill_ids: [],
     permission_mode: 'approval',
     allow_questions: false,
     completion_mode: 'confirm',
-    position: { x: 120 + index * 300, y: 140 + (index % 2) * 80 },
+    position: { x: 120 + index * 280, y: 140 + (index % 2) * 100 },
+    width: 238,
   };
 }
 
@@ -133,17 +185,14 @@ export function fromFlow(
   return {
     nodes: nodes.map((flowNode) => ({
       ...flowNode.data.node,
-      position: {
-        x: flowNode.position.x,
-        y: flowNode.position.y,
-      },
+      position: { x: flowNode.position.x, y: flowNode.position.y },
+      width: flowNode.width ?? flowNode.data.node.width ?? 238,
+      height: flowNode.height ?? flowNode.data.node.height ?? null,
     })),
     edges: edges.map((flowEdge) => ({
       id: flowEdge.id,
       source: flowEdge.source,
       target: flowEdge.target,
-      contract: flowEdge.data?.contract ?? defaultContract(),
-      condition: flowEdge.data?.condition ?? null,
     })),
   };
 }

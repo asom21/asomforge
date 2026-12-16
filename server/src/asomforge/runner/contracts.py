@@ -1,27 +1,35 @@
-# 定义运行记录、运行时请求、会话上下文和产物契约。
+# 定义组织运行、节点访问、交接、会话上下文和产物契约。
 # @author tianjun
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from asomforge.workflow.contracts import AgentNode, Workflow
+from asomforge.agent.contracts import AgentCard
+from asomforge.organization.contracts import AgentNode, Organization
 
 RunStatus = Literal[
-    "running", "waiting_input", "waiting_review", "interrupted", "succeeded", "failed", "canceled"
-]
-NodeRunStatus = Literal[
-    "pending",
-    "ready",
     "running",
     "waiting_input",
     "waiting_review",
+    "waiting_limit",
     "interrupted",
     "succeeded",
-    "skipped",
     "failed",
     "canceled",
+]
+NodeRunStatus = Literal[
+    "pending",
+    "running",
+    "waiting_input",
+    "waiting_review",
+    "handed_off",
+    "succeeded",
+    "failed",
+    "canceled",
+    "interrupted",
 ]
 AttemptStatus = Literal[
     "running", "waiting_input", "interrupted", "succeeded", "failed", "canceled"
@@ -32,12 +40,15 @@ ReviewAction = Literal["approve", "changes"]
 ReviewStatus = Literal["pending", "approved", "changes"]
 RequestStatus = Literal["pending", "answered", "canceled"]
 PermissionAction = Literal["allow", "deny", "allow_for_session"]
-ArtifactFormat = Literal["text", "json"]
-InboxKind = Literal["request", "review", "failed"]
+ArtifactFormat = Literal["text"]
+InboxKind = Literal["request", "review", "limit", "failed"]
 ConversationKind = Literal["node", "chat"]
+HandoffStatus = Literal["proposed", "pending", "consumed", "canceled"]
 ChatTurnStatus = Literal[
     "running", "waiting_input", "succeeded", "failed", "canceled", "interrupted"
 ]
+
+HandoffProposer = Callable[[str, str, list[str]], Awaitable[str]]
 
 
 class ExecutionContract(BaseModel):
@@ -47,18 +58,19 @@ class ExecutionContract(BaseModel):
 
 
 class Run(ExecutionContract):
-    """一次 Workflow 执行的完整记录。"""
+    """某个工作区组织实例的一次完整运行。"""
 
     id: str
-    workflow_id: str
-    workflow_revision: int
+    organization_id: str
+    organization_revision: int
+    instance_id: str
+    workspace_id: str = ""
     title: str
     input: str
     status: RunStatus
-    workspace_id: str = ""
     workspace_path: str = ""
-    workspace_mode: Literal["worktree", "shared"] = "worktree"
     workspace_branch: str = ""
+    workspace_kind: Literal["worktree", "shared"] = "worktree"
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     started_at: datetime | None = None
     finished_at: datetime | None = None
@@ -67,14 +79,14 @@ class Run(ExecutionContract):
 
 
 class NodeRun(ExecutionContract):
-    """某个节点在一次 Run 中的执行记录。"""
+    """某个节点在一次 Run 中的一次激活访问记录。"""
 
     id: str
     run_id: str
     node_id: str
+    visit_no: int = 1
     conversation_id: str = ""
     name: str
-    order_index: int = 0
     status: NodeRunStatus
     attempt_count: int = 0
     current_attempt_id: str | None = None
@@ -83,14 +95,32 @@ class NodeRun(ExecutionContract):
     review_status: ReviewStatus | None = None
     review_feedback: str = ""
     reviewed_at: datetime | None = None
+    limit_pause: dict | None = None
     error: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     started_at: datetime | None = None
     finished_at: datetime | None = None
 
 
+class Handoff(ExecutionContract):
+    """源节点访问向某个下游节点提出的一次交接。"""
+
+    id: str
+    run_id: str
+    source_node_run_id: str
+    source_node_id: str
+    target_node_id: str
+    summary: str
+    inputs: list[str] = Field(default_factory=list)
+    artifact_id: str = ""
+    target_node_run_id: str = ""
+    status: HandoffStatus
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
 class Attempt(ExecutionContract):
-    """节点的一次实际执行尝试。"""
+    """节点访问中的一次实际执行尝试。"""
 
     id: str
     node_run_id: str
@@ -150,17 +180,16 @@ class RuntimeRequest(ExecutionContract):
 
 
 class Artifact(ExecutionContract):
-    """节点正式提交的产物索引。"""
+    """节点正式提交的自由文本产物索引。"""
 
     id: str
     run_id: str
     node_run_id: str
     attempt_id: str
-    format: ArtifactFormat
+    format: ArtifactFormat = "text"
     path: str
     size: int
     sha256: str
-    contract: dict | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
@@ -170,12 +199,13 @@ class Conversation(ExecutionContract):
     id: str
     kind: ConversationKind = "node"
     workspace_id: str
-    workflow_id: str = ""
+    instance_id: str = ""
     node_id: str = ""
     title: str
     agent_profile_id: str = ""
     agent_name: str = ""
     last_run_id: str = ""
+    session_id: str = ""
     status: str = ""
     message_count: int = 0
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -267,7 +297,7 @@ class InboxItem(ExecutionContract):
     node_run_id: str
     workspace_id: str = ""
     workspace_name: str = ""
-    workflow_id: str = ""
+    instance_id: str = ""
     run_title: str
     node_name: str
     prompt: str = ""
@@ -286,12 +316,10 @@ class RunEvent(ExecutionContract):
 
 
 class RunCreate(ExecutionContract):
-    """启动一次 Run 的请求，可显式选择执行工作区。"""
+    """在组织实例上启动一次 Run 的请求。"""
 
     title: str | None = Field(default=None, max_length=120)
     input: Annotated[str, Field(min_length=1)]
-    workspace_id: str | None = None
-    continue_run_id: str | None = None
 
 
 class AnswerRequest(ExecutionContract):
@@ -311,14 +339,16 @@ class ReviewRequest(ExecutionContract):
 
 
 class RunSummary(ExecutionContract):
-    """工作区任务列表使用的运行摘要。"""
+    """组织实例任务列表使用的运行摘要。"""
 
     id: str
-    workflow_id: str
+    organization_id: str
+    instance_id: str
     workspace_id: str = ""
     title: str
     status: RunStatus
-    conversation_count: int = 0
+    visit_count: int = 0
+    handoff_count: int = 0
     created_at: datetime
     finished_at: datetime | None = None
 
@@ -327,8 +357,10 @@ class RunDetail(ExecutionContract):
     """运行详情接口的完整响应。"""
 
     run: Run
-    workflow: Workflow | None = None
+    organization: Organization | None = None
+    cards: dict[str, AgentCard] = Field(default_factory=dict)
     nodes: list[NodeRun]
+    handoffs: list[Handoff] = Field(default_factory=list)
     attempts: list[Attempt] = Field(default_factory=list)
     messages: list[Message]
     conversations: list[Conversation] = Field(default_factory=list)
@@ -384,6 +416,10 @@ class NodeContext:
     allow_questions: bool
     skill_files: dict[str, bytes] = field(default_factory=dict)
     session_id: str = ""
+    child_cards: dict[str, AgentCard] = field(default_factory=dict)
+    sender_card: AgentCard | None = None
+    propose_handoff: HandoffProposer | None = None
+    session_sink: Callable[[str], Awaitable[None]] | None = None
 
 
 @dataclass

@@ -1,4 +1,5 @@
-// 组合 React Flow 画布、背景、缩放和节点类型。
+// 组合 React Flow 画布、背景、缩放、全屏切换和节点类型。
+import { useEffect, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
@@ -12,14 +13,30 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { Maximize2, Minus, Plus } from 'lucide-react';
+import { Maximize2, Minimize2, Minus, Plus } from 'lucide-react';
+import { AgentEdge } from './AgentEdge';
 import { AgentNodeView } from './AgentNodeView';
 import type { AgentNodeData, FlowEdgeData } from './model';
 
 const nodeTypes = { agent: AgentNodeView };
+const edgeTypes = { agentEdge: AgentEdge };
 
-function CanvasControls() {
+function CanvasControls({
+  fullscreen,
+  onToggleFullscreen,
+}: {
+  fullscreen: boolean;
+  onToggleFullscreen: () => void;
+}) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => void fitView({ padding: 0.25 }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [fullscreen, fitView]);
+
+  const fullscreenLabel = fullscreen ? '退出全屏' : '全屏画布';
+
   return (
     <Panel position="bottom-left" className="canvas-controls">
       <button type="button" aria-label="放大" title="放大" onClick={() => void zoomIn()}>
@@ -30,11 +47,11 @@ function CanvasControls() {
       </button>
       <button
         type="button"
-        aria-label="适应画布"
-        title="适应画布"
-        onClick={() => void fitView({ padding: 0.25 })}
+        aria-label={fullscreenLabel}
+        title={fullscreen ? '退出全屏 (Esc)' : fullscreenLabel}
+        onClick={onToggleFullscreen}
       >
-        <Maximize2 size={14} />
+        {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
       </button>
     </Panel>
   );
@@ -59,44 +76,71 @@ export function FlowCanvas({
   onSelectEdge: (id: string | null) => void;
   readOnly?: boolean;
 }) {
+  const shellRef = useRef<HTMLDivElement>(null);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    const host = shellRef.current?.closest<HTMLElement>('.flow-stage');
+    if (!host) return;
+    host.classList.toggle('canvas-fullscreen', fullscreen);
+    return () => host.classList.remove('canvas-fullscreen');
+  }, [fullscreen]);
+
+  useEffect(() => {
+    if (!fullscreen) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [fullscreen]);
+
   return (
-    <ReactFlow
-      nodes={nodes}
-      edges={edges}
-      nodeTypes={nodeTypes}
-      onNodesChange={onNodesChange}
-      onEdgesChange={onEdgesChange}
-      onConnect={readOnly ? undefined : onConnect}
-      onNodeClick={(_, node) => onSelectNode(node.id)}
-      onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
-      nodesDraggable={!readOnly}
-      nodesConnectable={!readOnly}
-      onPaneClick={() => {
-        onSelectNode(null);
-        onSelectEdge(null);
-      }}
-      fitView
-      minZoom={0.25}
-      maxZoom={1.8}
-      snapToGrid
-      snapGrid={[16, 16]}
-      deleteKeyCode={null}
-      proOptions={{ hideAttribution: true }}
-      defaultEdgeOptions={{
-        type: 'smoothstep',
-        animated: false,
-        style: { stroke: 'var(--edge)', strokeWidth: 1.6 },
-      }}
-    >
-      <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--line)" />
-      <CanvasControls />
-      <MiniMap
-        pannable
-        zoomable
-        nodeColor="var(--accent-soft)"
-        maskColor="var(--hover)"
-        style={{ background: 'var(--surface)' }}
-      />
-    </ReactFlow>
+    <div ref={shellRef} className="flow-canvas-shell">
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={nodeTypes}
+        edgeTypes={edgeTypes}
+        onNodesChange={onNodesChange}
+        onEdgesChange={onEdgesChange}
+        onConnect={readOnly ? undefined : onConnect}
+        onNodeClick={(_, node) => onSelectNode(node.id)}
+        onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
+        nodesDraggable={!readOnly}
+        nodesConnectable={!readOnly}
+        onPaneClick={() => {
+          onSelectNode(null);
+          onSelectEdge(null);
+        }}
+        fitView
+        minZoom={0.25}
+        maxZoom={1.8}
+        snapToGrid
+        snapGrid={[16, 16]}
+        deleteKeyCode={null}
+        proOptions={{ hideAttribution: true }}
+        defaultEdgeOptions={{
+          type: 'agentEdge',
+          animated: false,
+          style: { stroke: 'var(--edge)', strokeWidth: 1.6 },
+        }}
+      >
+        <Background variant={BackgroundVariant.Dots} gap={20} size={1.2} color="var(--line)" />
+        <CanvasControls
+          fullscreen={fullscreen}
+          onToggleFullscreen={() => setFullscreen((current) => !current)}
+        />
+        <MiniMap
+          pannable
+          zoomable
+          nodeColor="var(--accent-soft)"
+          maskColor="var(--hover)"
+          style={{ background: 'var(--surface)' }}
+        />
+      </ReactFlow>
+    </div>
   );
 }

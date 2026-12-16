@@ -7,10 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 PlatformId = Literal["claude_code", "codex"]
 PLATFORMS: tuple[PlatformId, ...] = ("claude_code", "codex")
-PLATFORM_LABELS: dict[PlatformId, str] = {
-    "claude_code": "Claude Code",
-    "codex": "Codex",
-}
 PLATFORM_MODELS: dict[PlatformId, list[str]] = {
     "claude_code": [
         "fable",

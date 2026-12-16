@@ -164,7 +164,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Agent
-         * @description 删除没有被流程模板或对话引用的 Agent 配置。
+         * @description 删除没有被组织模板或独立对话引用的 Agent 配置。
          */
         delete: operations["delete_agent_api_agents__agent_id__delete"];
         options?: never;
@@ -316,7 +316,7 @@ export interface paths {
         post?: never;
         /**
          * Delete Workspace
-         * @description 删除没有运行记录和对话的项目工作区。
+         * @description 删除没有组织实例、运行记录和对话的项目工作区。
          */
         delete: operations["delete_workspace_api_workspaces__workspace_id__delete"];
         options?: never;
@@ -324,7 +324,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/workflows": {
+    "/api/organizations": {
         parameters: {
             query?: never;
             header?: never;
@@ -332,23 +332,23 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Workflows
-         * @description 列出全部 Workflow。
+         * List Organizations
+         * @description 列出全部组织模板。
          */
-        get: operations["list_workflows_api_workflows_get"];
+        get: operations["list_organizations_api_organizations_get"];
         put?: never;
         /**
-         * Create Workflow
-         * @description 创建并保存新的 Workflow。
+         * Create Organization
+         * @description 创建并保存新的组织模板。
          */
-        post: operations["create_workflow_api_workflows_post"];
+        post: operations["create_organization_api_organizations_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workflows/{workflow_id}": {
+    "/api/organizations/{organization_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -356,27 +356,27 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Workflow
-         * @description 读取单个 Workflow。
+         * Get Organization
+         * @description 读取单个组织模板。
          */
-        get: operations["get_workflow_api_workflows__workflow_id__get"];
+        get: operations["get_organization_api_organizations__organization_id__get"];
         /**
-         * Update Workflow
-         * @description 校验 revision 后保存 Workflow，活动运行期间拒绝修改。
+         * Update Organization
+         * @description 校验 revision 后保存组织模板。
          */
-        put: operations["update_workflow_api_workflows__workflow_id__put"];
+        put: operations["update_organization_api_organizations__organization_id__put"];
         post?: never;
         /**
-         * Delete Workflow
-         * @description 删除没有活动 Run 和定时触发的 Workflow。
+         * Delete Organization
+         * @description 删除没有被组织实例引用的组织模板。
          */
-        delete: operations["delete_workflow_api_workflows__workflow_id__delete"];
+        delete: operations["delete_organization_api_organizations__organization_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/workflows/{workflow_id}/runs": {
+    "/api/instances": {
         parameters: {
             query?: never;
             header?: never;
@@ -384,16 +384,80 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Workflow Runs
-         * @description 列出某个 Workflow 的运行摘要。
+         * List Instances
+         * @description 按工作区列出组织实例。
          */
-        get: operations["list_workflow_runs_api_workflows__workflow_id__runs_get"];
+        get: operations["list_instances_api_instances_get"];
+        put?: never;
+        /**
+         * Create Instance
+         * @description 在工作区安装组织模板并创建固定工作树。
+         */
+        post: operations["create_instance_api_instances_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Instance
+         * @description 读取单个组织实例。
+         */
+        get: operations["get_instance_api_instances__instance_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Instance
+         * @description 删除空闲的组织实例，必要时确认丢弃工作树修改。
+         */
+        delete: operations["delete_instance_api_instances__instance_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upgrade Instance
+         * @description 在实例空闲时显式升级到指定的组织版本。
+         */
+        post: operations["upgrade_instance_api_instances__instance_id__upgrade_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/instances/{instance_id}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
         put?: never;
         /**
          * Start Run
-         * @description 启动一次 Workflow 运行。
+         * @description 在组织实例上启动一次普通运行。
          */
-        post: operations["start_run_api_workflows__workflow_id__runs_post"];
+        post: operations["start_run_api_instances__instance_id__runs_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -409,7 +473,7 @@ export interface paths {
         };
         /**
          * List Runs
-         * @description 按 Workflow 或工作区列出运行摘要。
+         * @description 按组织实例或工作区列出运行摘要。
          */
         get: operations["list_runs_api_runs_get"];
         put?: never;
@@ -429,7 +493,7 @@ export interface paths {
         };
         /**
          * List Conversations
-         * @description 按工作区或 Workflow 列出节点对话线程。
+         * @description 按工作区或组织实例列出成员节点线程。
          */
         get: operations["list_conversations_api_conversations_get"];
         put?: never;
@@ -449,7 +513,7 @@ export interface paths {
         };
         /**
          * Conversation Detail
-         * @description 读取节点对话线程及其全部消息。
+         * @description 只读读取成员节点线程及其持久消息。
          */
         get: operations["conversation_detail_api_conversations__conversation_id__get"];
         put?: never;
@@ -520,6 +584,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run_id}/nodes/{node_run_id}/limit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Limit
+         * @description 确认继续执行，增加达到上限的交接额度。
+         */
+        post: operations["resolve_limit_api_runs__run_id__nodes__node_run_id__limit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs/{run_id}/resume": {
         parameters: {
             query?: never;
@@ -531,7 +615,7 @@ export interface paths {
         put?: never;
         /**
          * Resume
-         * @description 用原生会话 ID 恢复已中断的运行。
+         * @description 用原生会话恢复已中断的运行。
          */
         post: operations["resume_api_runs__run_id__resume_post"];
         delete?: never;
@@ -748,7 +832,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/triggers": {
+    "/api/schedules": {
         parameters: {
             query?: never;
             header?: never;
@@ -756,23 +840,23 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * List Triggers
-         * @description 按工作区列出定时触发。
+         * List Schedules
+         * @description 按工作区列出定时任务。
          */
-        get: operations["list_triggers_api_triggers_get"];
+        get: operations["list_schedules_api_schedules_get"];
         put?: never;
         /**
-         * Create Trigger
-         * @description 创建定时触发。
+         * Create Schedule
+         * @description 创建绑定组织实例的定时任务。
          */
-        post: operations["create_trigger_api_triggers_post"];
+        post: operations["create_schedule_api_schedules_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/triggers/{trigger_id}": {
+    "/api/schedules/{task_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -780,27 +864,27 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get Trigger
-         * @description 读取单个定时触发。
+         * Get Schedule
+         * @description 读取单个定时任务。
          */
-        get: operations["get_trigger_api_triggers__trigger_id__get"];
+        get: operations["get_schedule_api_schedules__task_id__get"];
         /**
-         * Update Trigger
-         * @description 校验 revision 后更新定时触发。
+         * Update Schedule
+         * @description 校验 revision 后更新定时任务。
          */
-        put: operations["update_trigger_api_triggers__trigger_id__put"];
+        put: operations["update_schedule_api_schedules__task_id__put"];
         post?: never;
         /**
-         * Delete Trigger
-         * @description 删除定时触发。
+         * Delete Schedule
+         * @description 删除定时任务。
          */
-        delete: operations["delete_trigger_api_triggers__trigger_id__delete"];
+        delete: operations["delete_schedule_api_schedules__task_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/triggers/hooks/{token}": {
+    "/api/schedules/hooks/{token}": {
         parameters: {
             query?: never;
             header?: never;
@@ -811,9 +895,9 @@ export interface paths {
         put?: never;
         /**
          * Fire Webhook
-         * @description 按触发配置立即启动一次普通 Run，供本机脚本调用。
+         * @description 按定时任务配置立即启动一次普通 Run，实例忙碌时拒绝。
          */
-        post: operations["fire_webhook_api_triggers_hooks__token__post"];
+        post: operations["fire_webhook_api_schedules_hooks__token__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -825,8 +909,35 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AgentCard
+         * @description 从 Agent 配置自动生成的交接名片，供上游判断是否以及交给谁。
+         */
+        AgentCard: {
+            /**
+             * Role
+             * @default
+             */
+            role: string;
+            /**
+             * Summary
+             * @default
+             */
+            summary: string;
+            /** Capabilities */
+            capabilities?: string[];
+            /** Needs */
+            needs?: string[];
+            /** Outputs */
+            outputs?: string[];
+            /**
+             * Handoff Hint
+             * @default
+             */
+            handoff_hint: string;
+        };
+        /**
          * AgentNode
-         * @description 画布中的一个 Agent 节点，可引用 Agent 配置或内联配置。
+         * @description 组织中的一个 Agent 成员节点，引用 Agent 配置或内联配置。
          */
         AgentNode: {
             /** Id */
@@ -840,7 +951,7 @@ export interface components {
             name: string;
             /**
              * Platform
-             * @default codex
+             * @default claude_code
              * @enum {string}
              */
             platform: "claude_code" | "codex";
@@ -874,6 +985,13 @@ export interface components {
              */
             completion_mode: "auto" | "confirm";
             position?: components["schemas"]["NodePosition"];
+            /**
+             * Width
+             * @default 238
+             */
+            width: number;
+            /** Height */
+            height?: number | null;
         };
         /**
          * AgentProfile
@@ -921,6 +1039,7 @@ export interface components {
              * @default true
              */
             allow_questions: boolean;
+            card?: components["schemas"]["AgentCard"];
             /**
              * Revision
              * @default 1
@@ -997,7 +1116,7 @@ export interface components {
         };
         /**
          * Artifact
-         * @description 节点正式提交的产物索引。
+         * @description 节点正式提交的自由文本产物索引。
          */
         Artifact: {
             /** Id */
@@ -1010,19 +1129,16 @@ export interface components {
             attempt_id: string;
             /**
              * Format
-             * @enum {string}
+             * @default text
+             * @constant
              */
-            format: "text" | "json";
+            format: "text";
             /** Path */
             path: string;
             /** Size */
             size: number;
             /** Sha256 */
             sha256: string;
-            /** Contract */
-            contract?: {
-                [key: string]: unknown;
-            } | null;
             /**
              * Created At
              * Format: date-time
@@ -1031,7 +1147,7 @@ export interface components {
         };
         /**
          * Attempt
-         * @description 节点的一次实际执行尝试。
+         * @description 节点访问中的一次实际执行尝试。
          */
         Attempt: {
             /** Id */
@@ -1248,10 +1364,10 @@ export interface components {
             /** Workspace Id */
             workspace_id: string;
             /**
-             * Workflow Id
+             * Instance Id
              * @default
              */
-            workflow_id: string;
+            instance_id: string;
             /**
              * Node Id
              * @default
@@ -1274,6 +1390,11 @@ export interface components {
              * @default
              */
             last_run_id: string;
+            /**
+             * Session Id
+             * @default
+             */
+            session_id: string;
             /**
              * Status
              * @default
@@ -1330,7 +1451,7 @@ export interface components {
         };
         /**
          * Edge
-         * @description 节点之间的依赖、可选条件与产物交接。
+         * @description 成员之间单向的交接关系；允许成环，不做条件或格式限制。
          */
         Edge: {
             /** Id */
@@ -1339,18 +1460,6 @@ export interface components {
             source: string;
             /** Target */
             target: string;
-            contract?: components["schemas"]["HandoffContract"];
-            condition?: components["schemas"]["EdgeCondition"] | null;
-        };
-        /**
-         * EdgeCondition
-         * @description 按上游 JSON 产物字段决定这条边是否激活。
-         */
-        EdgeCondition: {
-            /** Field */
-            field: string;
-            /** Equals */
-            equals: string;
         };
         /**
          * EnabledChange
@@ -1368,20 +1477,49 @@ export interface components {
             detail?: components["schemas"]["ValidationError"][];
         };
         /**
-         * HandoffContract
-         * @description 定义一条边上的产物格式与可选结构校验。
+         * Handoff
+         * @description 源节点访问向某个下游节点提出的一次交接。
          */
-        HandoffContract: {
+        Handoff: {
+            /** Id */
+            id: string;
+            /** Run Id */
+            run_id: string;
+            /** Source Node Run Id */
+            source_node_run_id: string;
+            /** Source Node Id */
+            source_node_id: string;
+            /** Target Node Id */
+            target_node_id: string;
+            /** Summary */
+            summary: string;
+            /** Inputs */
+            inputs?: string[];
             /**
-             * Format
-             * @default text
+             * Artifact Id
+             * @default
+             */
+            artifact_id: string;
+            /**
+             * Target Node Run Id
+             * @default
+             */
+            target_node_run_id: string;
+            /**
+             * Status
              * @enum {string}
              */
-            format: "text" | "json";
-            /** Json Schema */
-            json_schema?: {
-                [key: string]: unknown;
-            } | null;
+            status: "proposed" | "pending" | "consumed" | "canceled";
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
         };
         /**
          * ImportOutcome
@@ -1445,7 +1583,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "request" | "review" | "failed";
+            kind: "request" | "review" | "limit" | "failed";
             /** Request Kind */
             request_kind?: ("question" | "permission") | null;
             /** Run Id */
@@ -1463,10 +1601,10 @@ export interface components {
              */
             workspace_name: string;
             /**
-             * Workflow Id
+             * Instance Id
              * @default
              */
-            workflow_id: string;
+            instance_id: string;
             /** Run Title */
             run_title: string;
             /** Node Name */
@@ -1481,6 +1619,26 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * InstanceDraft
+         * @description 把组织模板安装到工作区时提交的草稿。
+         */
+        InstanceDraft: {
+            /** Name */
+            name: string;
+            /** Organization Id */
+            organization_id: string;
+            /** Workspace Id */
+            workspace_id: string;
+        };
+        /**
+         * InstanceUpgrade
+         * @description 把组织实例显式升级到组织模板的新版本。
+         */
+        InstanceUpgrade: {
+            /** Organization Revision */
+            organization_revision: number;
         };
         /**
          * Message
@@ -1541,7 +1699,7 @@ export interface components {
         };
         /**
          * NodeRun
-         * @description 某个节点在一次 Run 中的执行记录。
+         * @description 某个节点在一次 Run 中的一次激活访问记录。
          */
         NodeRun: {
             /** Id */
@@ -1551,6 +1709,11 @@ export interface components {
             /** Node Id */
             node_id: string;
             /**
+             * Visit No
+             * @default 1
+             */
+            visit_no: number;
+            /**
              * Conversation Id
              * @default
              */
@@ -1558,15 +1721,10 @@ export interface components {
             /** Name */
             name: string;
             /**
-             * Order Index
-             * @default 0
-             */
-            order_index: number;
-            /**
              * Status
              * @enum {string}
              */
-            status: "pending" | "ready" | "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "skipped" | "failed" | "canceled";
+            status: "pending" | "running" | "waiting_input" | "waiting_review" | "handed_off" | "succeeded" | "failed" | "canceled" | "interrupted";
             /**
              * Attempt Count
              * @default 0
@@ -1587,6 +1745,10 @@ export interface components {
             review_feedback: string;
             /** Reviewed At */
             reviewed_at?: string | null;
+            /** Limit Pause */
+            limit_pause?: {
+                [key: string]: unknown;
+            } | null;
             /** Error */
             error?: string | null;
             /**
@@ -1598,6 +1760,124 @@ export interface components {
             started_at?: string | null;
             /** Finished At */
             finished_at?: string | null;
+        };
+        /**
+         * Organization
+         * @description 保存到本机的全局组织模板，包含成员节点及协作关系图。
+         */
+        Organization: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+            /** Nodes */
+            nodes: components["schemas"]["AgentNode"][];
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
+        };
+        /**
+         * OrganizationDraft
+         * @description 创建或更新全局组织模板时提交的草稿。
+         */
+        OrganizationDraft: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Revision */
+            revision?: number | null;
+            /** Nodes */
+            nodes: components["schemas"]["AgentNode"][];
+            /** Edges */
+            edges?: components["schemas"]["Edge"][];
+        };
+        /**
+         * OrganizationInstance
+         * @description 组织模板安装到工作区后的独立实例，独占稳定工作目录与节点会话。
+         */
+        OrganizationInstance: {
+            /**
+             * Schema Version
+             * @default 1
+             * @constant
+             */
+            schema_version: 1;
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Organization Id */
+            organization_id: string;
+            /** Organization Revision */
+            organization_revision: number;
+            /** Workspace Id */
+            workspace_id: string;
+            /**
+             * Worktree Path
+             * @default
+             */
+            worktree_path: string;
+            /**
+             * Worktree Branch
+             * @default
+             */
+            worktree_branch: string;
+            /**
+             * Worktree Kind
+             * @default shared
+             * @enum {string}
+             */
+            worktree_kind: "worktree" | "shared";
+            organization_snapshot?: components["schemas"]["Organization"] | null;
+            /**
+             * Revision
+             * @default 1
+             */
+            revision: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at?: string;
+            /**
+             * Resolved At
+             * Format: date-time
+             */
+            resolved_at?: string;
         };
         /**
          * PlatformCatalog
@@ -1821,15 +2101,22 @@ export interface components {
         };
         /**
          * Run
-         * @description 一次 Workflow 执行的完整记录。
+         * @description 某个工作区组织实例的一次完整运行。
          */
         Run: {
             /** Id */
             id: string;
-            /** Workflow Id */
-            workflow_id: string;
-            /** Workflow Revision */
-            workflow_revision: number;
+            /** Organization Id */
+            organization_id: string;
+            /** Organization Revision */
+            organization_revision: number;
+            /** Instance Id */
+            instance_id: string;
+            /**
+             * Workspace Id
+             * @default
+             */
+            workspace_id: string;
             /** Title */
             title: string;
             /** Input */
@@ -1838,28 +2125,23 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "failed" | "canceled";
-            /**
-             * Workspace Id
-             * @default
-             */
-            workspace_id: string;
+            status: "running" | "waiting_input" | "waiting_review" | "waiting_limit" | "interrupted" | "succeeded" | "failed" | "canceled";
             /**
              * Workspace Path
              * @default
              */
             workspace_path: string;
             /**
-             * Workspace Mode
-             * @default worktree
-             * @enum {string}
-             */
-            workspace_mode: "worktree" | "shared";
-            /**
              * Workspace Branch
              * @default
              */
             workspace_branch: string;
+            /**
+             * Workspace Kind
+             * @default worktree
+             * @enum {string}
+             */
+            workspace_kind: "worktree" | "shared";
             /**
              * Created At
              * Format: date-time
@@ -1879,17 +2161,13 @@ export interface components {
         };
         /**
          * RunCreate
-         * @description 启动一次 Run 的请求，可显式选择执行工作区。
+         * @description 在组织实例上启动一次 Run 的请求。
          */
         RunCreate: {
             /** Title */
             title?: string | null;
             /** Input */
             input: string;
-            /** Workspace Id */
-            workspace_id?: string | null;
-            /** Continue Run Id */
-            continue_run_id?: string | null;
         };
         /**
          * RunDetail
@@ -1897,9 +2175,15 @@ export interface components {
          */
         RunDetail: {
             run: components["schemas"]["Run"];
-            workflow?: components["schemas"]["Workflow"] | null;
+            organization?: components["schemas"]["Organization"] | null;
+            /** Cards */
+            cards?: {
+                [key: string]: components["schemas"]["AgentCard"];
+            };
             /** Nodes */
             nodes: components["schemas"]["NodeRun"][];
+            /** Handoffs */
+            handoffs?: components["schemas"]["Handoff"][];
             /** Attempts */
             attempts?: components["schemas"]["Attempt"][];
             /** Messages */
@@ -1914,13 +2198,15 @@ export interface components {
         };
         /**
          * RunSummary
-         * @description 工作区任务列表使用的运行摘要。
+         * @description 组织实例任务列表使用的运行摘要。
          */
         RunSummary: {
             /** Id */
             id: string;
-            /** Workflow Id */
-            workflow_id: string;
+            /** Organization Id */
+            organization_id: string;
+            /** Instance Id */
+            instance_id: string;
             /**
              * Workspace Id
              * @default
@@ -1932,12 +2218,17 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "running" | "waiting_input" | "waiting_review" | "interrupted" | "succeeded" | "failed" | "canceled";
+            status: "running" | "waiting_input" | "waiting_review" | "waiting_limit" | "interrupted" | "succeeded" | "failed" | "canceled";
             /**
-             * Conversation Count
+             * Visit Count
              * @default 0
              */
-            conversation_count: number;
+            visit_count: number;
+            /**
+             * Handoff Count
+             * @default 0
+             */
+            handoff_count: number;
             /**
              * Created At
              * Format: date-time
@@ -2030,10 +2321,10 @@ export interface components {
             answered_at?: string | null;
         };
         /**
-         * Trigger
-         * @description 按固定间隔或 cron 表达式在工作区运行流程模板的配置。
+         * ScheduledTask
+         * @description 按固定间隔或 cron 表达式在组织实例上启动普通 Run 的配置。
          */
-        Trigger: {
+        ScheduledTask: {
             /**
              * Schema Version
              * @default 1
@@ -2044,10 +2335,8 @@ export interface components {
             id: string;
             /** Name */
             name: string;
-            /** Workspace Id */
-            workspace_id: string;
-            /** Workflow Id */
-            workflow_id: string;
+            /** Organization Instance Id */
+            organization_instance_id: string;
             /**
              * Title
              * @default
@@ -2077,18 +2366,23 @@ export interface components {
              */
             webhook_token: string;
             /**
-             * Mode
-             * @default fresh
-             * @enum {string}
-             */
-            mode: "fresh" | "threaded";
-            /**
              * Enabled
              * @default true
              */
             enabled: boolean;
             /** Last Run At */
             last_run_at?: string | null;
+            /**
+             * Last Status
+             * @default
+             * @enum {string}
+             */
+            last_status: "" | "started" | "skipped" | "failed";
+            /**
+             * Last Message
+             * @default
+             */
+            last_message: string;
             /**
              * Revision
              * @default 1
@@ -2106,16 +2400,14 @@ export interface components {
             updated_at?: string;
         };
         /**
-         * TriggerDraft
-         * @description 创建或编辑定时触发时提交的草稿。
+         * ScheduledTaskDraft
+         * @description 创建或编辑定时任务时提交的草稿。
          */
-        TriggerDraft: {
+        ScheduledTaskDraft: {
             /** Name */
             name: string;
-            /** Workspace Id */
-            workspace_id: string;
-            /** Workflow Id */
-            workflow_id: string;
+            /** Organization Instance Id */
+            organization_instance_id: string;
             /**
              * Title
              * @default
@@ -2140,12 +2432,6 @@ export interface components {
              */
             cron: string;
             /**
-             * Mode
-             * @default fresh
-             * @enum {string}
-             */
-            mode: "fresh" | "threaded";
-            /**
              * Enabled
              * @default true
              */
@@ -2165,76 +2451,6 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
-        };
-        /**
-         * Workflow
-         * @description 保存到本机的完整 Workflow 定义。
-         */
-        Workflow: {
-            /**
-             * Schema Version
-             * @default 1
-             * @constant
-             */
-            schema_version: 1;
-            /** Id */
-            id: string;
-            /** Name */
-            name: string;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /**
-             * Revision
-             * @default 1
-             */
-            revision: number;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at?: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at?: string;
-            /**
-             * Workspace Path
-             * @default
-             */
-            workspace_path: string;
-            /**
-             * Workspace Mode
-             * @default worktree
-             * @enum {string}
-             */
-            workspace_mode: "worktree" | "shared";
-            /** Nodes */
-            nodes: components["schemas"]["AgentNode"][];
-            /** Edges */
-            edges?: components["schemas"]["Edge"][];
-        };
-        /**
-         * WorkflowDraft
-         * @description 创建或更新全局 Workflow 模板时提交的草稿。
-         */
-        WorkflowDraft: {
-            /** Name */
-            name: string;
-            /**
-             * Description
-             * @default
-             */
-            description: string;
-            /** Revision */
-            revision?: number | null;
-            /** Nodes */
-            nodes: components["schemas"]["AgentNode"][];
-            /** Edges */
-            edges?: components["schemas"]["Edge"][];
         };
         /**
          * Workspace
@@ -2260,12 +2476,6 @@ export interface components {
             /** Root Path */
             root_path: string;
             /**
-             * Mode
-             * @default worktree
-             * @enum {string}
-             */
-            mode: "worktree" | "shared";
-            /**
              * Revision
              * @default 1
              */
@@ -2290,12 +2500,6 @@ export interface components {
             name: string;
             /** Root Path */
             root_path: string;
-            /**
-             * Mode
-             * @default worktree
-             * @enum {string}
-             */
-            mode: "worktree" | "shared";
             /** Revision */
             revision?: number | null;
         };
@@ -3028,7 +3232,7 @@ export interface operations {
             };
         };
     };
-    list_workflows_api_workflows_get: {
+    list_organizations_api_organizations_get: {
         parameters: {
             query?: never;
             header?: never;
@@ -3043,12 +3247,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Workflow"][];
+                    "application/json": components["schemas"]["Organization"][];
                 };
             };
         };
     };
-    create_workflow_api_workflows_post: {
+    create_organization_api_organizations_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3057,7 +3261,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkflowDraft"];
+                "application/json": components["schemas"]["OrganizationDraft"];
             };
         };
         responses: {
@@ -3067,7 +3271,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Workflow"];
+                    "application/json": components["schemas"]["Organization"];
                 };
             };
             /** @description Validation Error */
@@ -3081,12 +3285,12 @@ export interface operations {
             };
         };
     };
-    get_workflow_api_workflows__workflow_id__get: {
+    get_organization_api_organizations__organization_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workflow_id: string;
+                organization_id: string;
             };
             cookie?: never;
         };
@@ -3098,7 +3302,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Workflow"];
+                    "application/json": components["schemas"]["Organization"];
                 };
             };
             /** @description Validation Error */
@@ -3112,18 +3316,18 @@ export interface operations {
             };
         };
     };
-    update_workflow_api_workflows__workflow_id__put: {
+    update_organization_api_organizations__organization_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workflow_id: string;
+                organization_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WorkflowDraft"];
+                "application/json": components["schemas"]["OrganizationDraft"];
             };
         };
         responses: {
@@ -3133,7 +3337,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Workflow"];
+                    "application/json": components["schemas"]["Organization"];
                 };
             };
             /** @description Validation Error */
@@ -3147,12 +3351,12 @@ export interface operations {
             };
         };
     };
-    delete_workflow_api_workflows__workflow_id__delete: {
+    delete_organization_api_organizations__organization_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workflow_id: string;
+                organization_id: string;
             };
             cookie?: never;
         };
@@ -3176,13 +3380,13 @@ export interface operations {
             };
         };
     };
-    list_workflow_runs_api_workflows__workflow_id__runs_get: {
+    list_instances_api_instances_get: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                workflow_id: string;
+            query?: {
+                workspace_id?: string | null;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -3193,7 +3397,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RunSummary"][];
+                    "application/json": components["schemas"]["OrganizationInstance"][];
                 };
             };
             /** @description Validation Error */
@@ -3207,12 +3411,142 @@ export interface operations {
             };
         };
     };
-    start_run_api_workflows__workflow_id__runs_post: {
+    create_instance_api_instances_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceDraft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationInstance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_instance_api_instances__instance_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                workflow_id: string;
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationInstance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_instance_api_instances__instance_id__delete: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upgrade_instance_api_instances__instance_id__upgrade_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InstanceUpgrade"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationInstance"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_run_api_instances__instance_id__runs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                instance_id: string;
             };
             cookie?: never;
         };
@@ -3245,7 +3579,7 @@ export interface operations {
     list_runs_api_runs_get: {
         parameters: {
             query?: {
-                workflow_id?: string | null;
+                instance_id?: string | null;
                 workspace_id?: string | null;
             };
             header?: never;
@@ -3278,7 +3612,7 @@ export interface operations {
         parameters: {
             query?: {
                 workspace_id?: string | null;
-                workflow_id?: string | null;
+                instance_id?: string | null;
             };
             header?: never;
             path?: never;
@@ -3418,6 +3752,36 @@ export interface operations {
                 "application/json": components["schemas"]["ReviewRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resolve_limit_api_runs__run_id__nodes__node_run_id__limit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                node_run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {
@@ -3842,7 +4206,7 @@ export interface operations {
             };
         };
     };
-    list_triggers_api_triggers_get: {
+    list_schedules_api_schedules_get: {
         parameters: {
             query?: {
                 workspace_id?: string | null;
@@ -3859,7 +4223,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Trigger"][];
+                    "application/json": components["schemas"]["ScheduledTask"][];
                 };
             };
             /** @description Validation Error */
@@ -3873,7 +4237,7 @@ export interface operations {
             };
         };
     };
-    create_trigger_api_triggers_post: {
+    create_schedule_api_schedules_post: {
         parameters: {
             query?: never;
             header?: never;
@@ -3882,7 +4246,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TriggerDraft"];
+                "application/json": components["schemas"]["ScheduledTaskDraft"];
             };
         };
         responses: {
@@ -3892,7 +4256,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Trigger"];
+                    "application/json": components["schemas"]["ScheduledTask"];
                 };
             };
             /** @description Validation Error */
@@ -3906,12 +4270,12 @@ export interface operations {
             };
         };
     };
-    get_trigger_api_triggers__trigger_id__get: {
+    get_schedule_api_schedules__task_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                trigger_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -3923,7 +4287,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Trigger"];
+                    "application/json": components["schemas"]["ScheduledTask"];
                 };
             };
             /** @description Validation Error */
@@ -3937,18 +4301,18 @@ export interface operations {
             };
         };
     };
-    update_trigger_api_triggers__trigger_id__put: {
+    update_schedule_api_schedules__task_id__put: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                trigger_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["TriggerDraft"];
+                "application/json": components["schemas"]["ScheduledTaskDraft"];
             };
         };
         responses: {
@@ -3958,7 +4322,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Trigger"];
+                    "application/json": components["schemas"]["ScheduledTask"];
                 };
             };
             /** @description Validation Error */
@@ -3972,12 +4336,12 @@ export interface operations {
             };
         };
     };
-    delete_trigger_api_triggers__trigger_id__delete: {
+    delete_schedule_api_schedules__task_id__delete: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                trigger_id: string;
+                task_id: string;
             };
             cookie?: never;
         };
@@ -4001,7 +4365,7 @@ export interface operations {
             };
         };
     };
-    fire_webhook_api_triggers_hooks__token__post: {
+    fire_webhook_api_schedules_hooks__token__post: {
         parameters: {
             query?: never;
             header?: never;

@@ -1,6 +1,6 @@
-// 组织配置分类、表格操作以及资源编辑和导入弹窗。
+// 管理配置中心分类切换、资源表格操作以及资源编辑和导入弹窗。
 import { useEffect, useState } from 'react';
-import { ChevronRight, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 import {
   api,
   errorMessage,
@@ -14,10 +14,14 @@ import { ImportDialog } from '../features/configuration/ImportDialog';
 import { ResourceEditor } from '../features/configuration/ResourceEditor';
 import { ResourceList } from '../features/configuration/ResourceList';
 import { PlatformWorkspace } from '../features/configuration/platforms/PlatformWorkspace';
-import { Sidebar } from './Sidebar';
-import { ThemeToggle } from './ThemeToggle';
 
-export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
+function countLabel(key: Category, catalog: Catalog | null): string {
+  if (key === 'platforms') return '2';
+  if (key === 'plugins') return '—';
+  return String(catalog?.counts[key] ?? '—');
+}
+
+export function ConfigurationPage() {
   const [category, setCategory] = useState<Category>('skills');
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [resources, setResources] = useState<Resource[]>([]);
@@ -105,66 +109,77 @@ export function ConfigurationPage({ onOpenWorkspace }: { onOpenWorkspace: () => 
   }
 
   return (
-    <div className="app-shell">
-      <Sidebar category={category} catalog={catalog} onSelect={selectCategory} />
-      <div className="workspace">
-        <header className="topbar">
-          <div className="breadcrumbs">
-            <SlidersHorizontal size={16} />
-            <span>配置中心</span>
-            <ChevronRight size={14} />
-            <strong>{current.title}</strong>
-          </div>
-          <div className="topbar-actions">
-            <button className="workspace-switch" onClick={onOpenWorkspace}>
-              运行工作区
+    <div className="page-frame config-page">
+      <header className="page-header">
+        <div>
+          <p className="eyebrow">配置中心</p>
+          <h1>本地配置资源</h1>
+          <p className="page-subtitle">
+            保存 Skill、Prompt 与 Claude Code / Codex 平台配置；Agent 执行交给两个 CLI。
+          </p>
+        </div>
+      </header>
+      <div className="config-tabs" role="tablist" aria-label="配置分类">
+        {categories.map((item) => {
+          const TabIcon = item.icon;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={category === item.key}
+              className={`config-tab ${category === item.key ? 'active' : ''}`}
+              onClick={() => selectCategory(item.key)}
+            >
+              <TabIcon size={16} />
+              <span>{item.title}</span>
+              <small>{countLabel(item.key, catalog)}</small>
             </button>
-            <ThemeToggle />
-          </div>
-        </header>
-        <main className="configuration-main">
-          <div className="page-heading">
-            <h1>{current.title}配置</h1>
-            <p>{current.subtitle}</p>
-          </div>
-          {error && (
-            <div className="error-box page-error" role="alert">
-              {error}
-              <button className="text-button" onClick={update}>
-                重试
-              </button>
-            </div>
-          )}
-          {category === 'plugins' ? (
-            <section className="resource-panel plugin-placeholder" aria-label="插件">
-              <Icon size={30} />
-              <span className="tag">规划中</span>
-              <h2>插件能力尚未实现</h2>
-              <p>{current.hint}</p>
-            </section>
-          ) : category === 'platforms' ? (
-            <PlatformWorkspace onChanged={update} />
-          ) : (
-            <ResourceList
-              key={category}
-              kind={category}
-              title={current.title}
-              Icon={Icon}
-              resources={resources}
-              loading={loading}
-              error={error}
-              deleting={deleting}
-              toggling={toggling}
-              onEdit={setEditor}
-              onDelete={(resource) => void remove(resource)}
-              onToggle={(resource) => void toggleEnabled(resource)}
-              onCreate={() => setEditor('new')}
-              onImport={() => setImporting(true)}
-              onRefresh={update}
-            />
-          )}
-        </main>
+          );
+        })}
       </div>
+      <main className="configuration-main">
+        <div className="page-heading">
+          <h1>{current.title}配置</h1>
+          <p>{current.subtitle}</p>
+        </div>
+        {error && (
+          <div className="error-box page-error" role="alert">
+            {error}
+            <button className="text-button" onClick={update}>
+              重试
+            </button>
+          </div>
+        )}
+        {category === 'plugins' ? (
+          <section className="resource-panel plugin-placeholder" aria-label="插件">
+            <Icon size={30} />
+            <span className="tag">规划中</span>
+            <h2>插件能力尚未实现</h2>
+            <p>{current.hint}</p>
+          </section>
+        ) : category === 'platforms' ? (
+          <PlatformWorkspace onChanged={update} />
+        ) : (
+          <ResourceList
+            key={category}
+            kind={category}
+            title={current.title}
+            Icon={Icon}
+            resources={resources}
+            loading={loading}
+            error={error}
+            deleting={deleting}
+            toggling={toggling}
+            onEdit={setEditor}
+            onDelete={(resource) => void remove(resource)}
+            onToggle={(resource) => void toggleEnabled(resource)}
+            onCreate={() => setEditor('new')}
+            onImport={() => setImporting(true)}
+            onRefresh={update}
+          />
+        )}
+      </main>
       {notice && (
         <div className="toast" role="status">
           <ShieldCheck size={16} />

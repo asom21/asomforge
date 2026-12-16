@@ -69,6 +69,8 @@ class WorkspaceRepository:
     def _read(self, path: Path) -> Workspace:
         """读取并校验单个工作区文件。"""
         try:
-            return Workspace.model_validate(json.loads(path.read_text("utf-8")))
+            data = json.loads(path.read_text("utf-8"))
+            data.pop("mode", None)
+            return Workspace.model_validate(data)
         except (ValueError, OSError) as error:
             raise ConfigurationError(f"工作区文件不可读：{path.name}", 422) from error

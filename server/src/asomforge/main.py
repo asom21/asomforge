@@ -25,27 +25,28 @@ from asomforge.configuration.resources.contracts import KINDS
 from asomforge.configuration.resources.service import ConfigurationService
 from asomforge.infrastructure.files import FileRepository
 from asomforge.infrastructure.platform_settings import PlatformFileRepository
+from asomforge.organization.repository import InstanceRepository, OrganizationRepository
+from asomforge.organization.service import InstanceService, OrganizationService
 from asomforge.runner.artifacts import ArtifactStore
 from asomforge.runner.chat import ChatService
 from asomforge.runner.engine import RunEngine
 from asomforge.runner.ports import AgentRunner
 from asomforge.runner.store import RunStore
+from asomforge.schedule.repository import ScheduleRepository
+from asomforge.schedule.scheduler import ScheduleScheduler
+from asomforge.schedule.service import ScheduleService
 from asomforge.server.routes.agents import agent_router
 from asomforge.server.routes.chats import chat_router
 from asomforge.server.routes.configurations import resource_router
 from asomforge.server.routes.contracts import Catalog
 from asomforge.server.routes.imports import import_router
 from asomforge.server.routes.inbox import inbox_router
+from asomforge.server.routes.instances import instance_router
+from asomforge.server.routes.organizations import organization_router
 from asomforge.server.routes.platforms import platform_router
 from asomforge.server.routes.runs import run_router
-from asomforge.server.routes.triggers import trigger_router
-from asomforge.server.routes.workflows import workflow_router
+from asomforge.server.routes.schedules import schedule_router
 from asomforge.server.routes.workspaces import workspace_router
-from asomforge.trigger.repository import TriggerRepository
-from asomforge.trigger.scheduler import TriggerScheduler
-from asomforge.trigger.service import TriggerService
-from asomforge.workflow.repository import WorkflowRepository
-from asomforge.workflow.service import WorkflowService
 from asomforge.workspace.repository import WorkspaceRepository
 from asomforge.workspace.service import WorkspaceService
 
@@ -76,10 +77,11 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         size_limit=int(os.getenv("ASOMFORGE_IMPORT_LIMIT", str(16 * 1024 * 1024))),
     )
     agents = AgentProfileService(AgentRepository(repository.root), service)
-    workflows = WorkflowService(WorkflowRepository(repository.root), service, agents)
     workspaces = WorkspaceService(WorkspaceRepository(repository.root), repository.root)
-    for workflow in workflows.list():
-        workspaces.ensure_legacy(workflow.workspace_path, workflow.workspace_mode)
+    organizations = OrganizationService(OrganizationRepository(repository.root), service, agents)
+    instances = InstanceService(
+        InstanceRepository(repository.root), organizations, workspaces, repository.root
+    )
     run_store = RunStore(repository.root / "runs" / "runs.sqlite3")
 
     def runner_factory(platform: str) -> AgentRunner:
@@ -90,20 +92,24 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
 
     run_engine = RunEngine(
         run_store,
-        workflows,
+        organizations,
+        instances,
         service,
         ArtifactStore(repository.root),
         runner_factory,
-        repository.root,
-        workspaces,
     )
     chats = ChatService(run_store, agents, service, workspaces, runner_factory)
-    agents.bind_references(workflows.is_agent_referenced, chats.references_agent)
-    triggers = TriggerService(TriggerRepository(repository.root), workflows, workspaces)
-    scheduler = TriggerScheduler(
-        triggers,
+    agents.bind_references(organizations.is_agent_referenced, chats.references_agent)
+    schedules = ScheduleService(ScheduleRepository(repository.root), instances)
+    instances.bind_runtime(
+        run_store.has_active_run,
+        run_store.cleanup_instance_conversations,
+        schedules.references_instance,
+    )
+    scheduler = ScheduleScheduler(
+        schedules,
         run_engine,
-        float(os.getenv("ASOMFORGE_TRIGGER_POLL_SECONDS", "30")),
+        float(os.getenv("ASOMFORGE_SCHEDULE_POLL_SECONDS", "30")),
     )
 
     @asynccontextmanager
@@ -173,12 +179,13 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
     app.include_router(agent_router(agents))
     app.include_router(platform_router(platforms))
     app.include_router(import_router(imports))
-    app.include_router(workspace_router(workspaces, run_store, triggers))
-    app.include_router(workflow_router(workflows, run_store, triggers))
+    app.include_router(workspace_router(workspaces, run_store, instances))
+    app.include_router(organization_router(organizations, instances))
+    app.include_router(instance_router(instances))
     app.include_router(run_router(run_engine, run_store))
     app.include_router(chat_router(chats))
     app.include_router(inbox_router(run_store, workspaces))
-    app.include_router(trigger_router(triggers, run_engine))
+    app.include_router(schedule_router(schedules, run_engine))
     ui = project_root / "ui" / "dist"
     if ui.is_dir():
         app.mount("/", StaticFiles(directory=ui, html=True), name="ui")

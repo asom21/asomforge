@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from asomforge.trigger.cron import next_after
+from asomforge.schedule.cron import next_after
 
 
 def local_moment(month: int, day: int, hour: int, minute: int) -> datetime:

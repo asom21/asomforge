@@ -1,12 +1,7 @@
-// 调用 Workflow、Run、运行时请求、产物和运行事件接口。
+// 调用 Run、成员线程、运行时请求、验收、交接上限、产物和事件接口。
 import { jsonRequest, request, responseError } from './client';
 import type { components } from './schema';
 
-export type Workflow = components['schemas']['Workflow'];
-export type AgentNode = components['schemas']['AgentNode'];
-export type Edge = components['schemas']['Edge'];
-export type EdgeCondition = components['schemas']['EdgeCondition'];
-export type HandoffContract = components['schemas']['HandoffContract'];
 export type Run = components['schemas']['Run'];
 export type RunCreate = components['schemas']['RunCreate'];
 export type RunSummary = components['schemas']['RunSummary'];
@@ -14,10 +9,13 @@ export type RunDetail = components['schemas']['RunDetail'];
 export type Conversation = components['schemas']['Conversation'];
 export type ConversationDetail = components['schemas']['ConversationDetail'];
 export type NodeRun = components['schemas']['NodeRun'];
+export type Handoff = components['schemas']['Handoff'];
 export type Attempt = components['schemas']['Attempt'];
 export type RuntimeRequest = components['schemas']['RuntimeRequest'];
 export type AnswerRequest = components['schemas']['AnswerRequest'];
 export type ReviewRequest = components['schemas']['ReviewRequest'];
+export type RunMessage = components['schemas']['Message'];
+export type Artifact = components['schemas']['Artifact'];
 export interface RunEvent {
   seq: number;
   run_id: string;
@@ -26,43 +24,26 @@ export interface RunEvent {
   payload: Record<string, unknown>;
   created_at?: string;
 }
-export type RunMessage = components['schemas']['Message'];
-export type Artifact = components['schemas']['Artifact'];
 
-type WorkflowDraft = components['schemas']['WorkflowDraft'];
+export type RunFilters = { instanceId?: string; workspaceId?: string };
 
-const workflowPath = (id?: string) => `/api/workflows${id ? `/${id}` : ''}`;
-
-export const workflowsApi = {
-  list: (signal?: AbortSignal) => request<Workflow[]>('/api/workflows', { signal }),
-  create: (draft: WorkflowDraft) => request<Workflow>(workflowPath(), jsonRequest(draft)),
-  update: (id: string, draft: WorkflowDraft) =>
-    request<Workflow>(workflowPath(id), jsonRequest(draft, 'PUT')),
-  remove: (id: string) => request<void>(workflowPath(id), { method: 'DELETE' }),
-};
+function queryString(filters: RunFilters): string {
+  const params = new URLSearchParams();
+  if (filters.instanceId) params.set('instance_id', filters.instanceId);
+  if (filters.workspaceId) params.set('workspace_id', filters.workspaceId);
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
 
 export const runsApi = {
-  list: (filters: { workflowId?: string; workspaceId?: string } = {}, signal?: AbortSignal) => {
-    const params = new URLSearchParams();
-    if (filters.workflowId) params.set('workflow_id', filters.workflowId);
-    if (filters.workspaceId) params.set('workspace_id', filters.workspaceId);
-    const query = params.toString();
-    return request<RunSummary[]>(`/api/runs${query ? `?${query}` : ''}`, { signal });
-  },
-  start: (workflowId: string, draft: RunCreate) =>
-    request<Run>(`/api/workflows/${workflowId}/runs`, jsonRequest(draft)),
+  list: (filters: RunFilters = {}, signal?: AbortSignal) =>
+    request<RunSummary[]>(`/api/runs${queryString(filters)}`, { signal }),
+  start: (instanceId: string, draft: RunCreate) =>
+    request<Run>(`/api/instances/${instanceId}/runs`, jsonRequest(draft)),
   detail: (runId: string, signal?: AbortSignal) =>
     request<RunDetail>(`/api/runs/${runId}`, { signal }),
-  listConversations: (
-    filters: { workspaceId?: string; workflowId?: string } = {},
-    signal?: AbortSignal,
-  ) => {
-    const params = new URLSearchParams();
-    if (filters.workspaceId) params.set('workspace_id', filters.workspaceId);
-    if (filters.workflowId) params.set('workflow_id', filters.workflowId);
-    const query = params.toString();
-    return request<Conversation[]>(`/api/conversations${query ? `?${query}` : ''}`, { signal });
-  },
+  listConversations: (filters: RunFilters = {}, signal?: AbortSignal) =>
+    request<Conversation[]>(`/api/conversations${queryString(filters)}`, { signal }),
   conversation: (conversationId: string, signal?: AbortSignal) =>
     request<ConversationDetail>(`/api/conversations/${conversationId}`, { signal }),
   answer: (runId: string, answer: AnswerRequest) =>
@@ -73,6 +54,8 @@ export const runsApi = {
     request<void>(`/api/runs/${runId}/nodes/${nodeRunId}/retry`, { method: 'POST' }),
   review: (runId: string, nodeRunId: string, review: ReviewRequest) =>
     request<void>(`/api/runs/${runId}/nodes/${nodeRunId}/review`, jsonRequest(review)),
+  resolveLimit: (runId: string, nodeRunId: string) =>
+    request<void>(`/api/runs/${runId}/nodes/${nodeRunId}/limit`, { method: 'POST' }),
   async artifact(runId: string, artifactId: string): Promise<string> {
     const response = await fetch(`/api/runs/${runId}/artifacts/${artifactId}`);
     if (!response.ok) throw await responseError(response);

@@ -3,14 +3,14 @@
 from fastapi import APIRouter
 
 from asomforge.configuration.errors import ConfigurationError
+from asomforge.organization.service import InstanceService
 from asomforge.runner.store import RunStore
-from asomforge.trigger.service import TriggerService
 from asomforge.workspace.contracts import DEFAULT_WORKSPACE_ID, Workspace, WorkspaceDraft
 from asomforge.workspace.service import WorkspaceService
 
 
 def workspace_router(
-    service: WorkspaceService, runs: RunStore, triggers: TriggerService
+    service: WorkspaceService, runs: RunStore, instances: InstanceService
 ) -> APIRouter:
     """创建工作区路由。"""
     router = APIRouter(prefix="/api/workspaces", tags=["workspaces"])
@@ -37,15 +37,15 @@ def workspace_router(
 
     @router.delete("/{workspace_id}", status_code=204)
     async def delete_workspace(workspace_id: str):
-        """删除没有运行记录和对话的项目工作区。"""
+        """删除没有组织实例、运行记录和对话的项目工作区。"""
         if workspace_id == DEFAULT_WORKSPACE_ID:
             raise ConfigurationError("默认工作区不能删除", 409)
+        if instances.references_workspace(workspace_id):
+            raise ConfigurationError("工作区仍有组织实例，不能删除", 409)
         if await runs.has_runs_in_workspace(workspace_id):
             raise ConfigurationError("工作区仍有运行记录，不能删除", 409)
         if await runs.has_chat_conversations_in_workspace(workspace_id):
             raise ConfigurationError("工作区仍有对话记录，不能删除", 409)
-        if triggers.references_workspace(workspace_id):
-            raise ConfigurationError("工作区仍有定时任务，不能删除", 409)
         service.delete(workspace_id)
 
     return router

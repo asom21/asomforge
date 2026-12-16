@@ -32,7 +32,7 @@ def agent_router(service: AgentProfileService) -> APIRouter:
 
     @router.delete("/{agent_id}", status_code=204)
     async def delete_agent(agent_id: str):
-        """删除没有被流程模板或对话引用的 Agent 配置。"""
+        """删除没有被组织模板或独立对话引用的 Agent 配置。"""
         await service.delete(agent_id)
 
     return router

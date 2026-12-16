@@ -9,6 +9,7 @@ from asomforge.agent.contracts import AgentProfile
 from asomforge.agent.service import AgentProfileService
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.resources.service import ConfigurationService
+from asomforge.organization.contracts import AgentNode
 from asomforge.runner.contracts import (
     AgentMessage,
     AnswerRequest,
@@ -24,7 +25,6 @@ from asomforge.runner.contracts import (
 )
 from asomforge.runner.ports import AgentRunner
 from asomforge.runner.store import RunStore
-from asomforge.workflow.contracts import AgentNode
 from asomforge.workspace.service import WorkspaceService
 
 ACTIVE_CHAT_STATUSES = ("running", "waiting_input")

@@ -1,4 +1,4 @@
-# 验证 git worktree、非 git 回退和启动中断状态核查。
+# 验证组织实例 worktree 生命周期、非 git 回退和启动中断状态核查。
 # @author tianjun
 import shutil
 import sqlite3
@@ -10,7 +10,11 @@ import pytest
 
 from asomforge.runner.contracts import Attempt, NodeRun, Run, RuntimeRequest
 from asomforge.runner.store import RunStore
-from asomforge.runner.workspace import prepare_workspace
+from asomforge.runner.workspace import (
+    prepare_instance_workspace,
+    remove_instance_workspace,
+    worktree_is_dirty,
+)
 
 
 def git(cwd, *args):
@@ -18,68 +22,104 @@ def git(cwd, *args):
     subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
 
 
+def init_repo(path):
+    """初始化带一次提交的 git 仓库。"""
+    path.mkdir()
+    git(path, "init")
+    git(path, "config", "user.email", "test@example.com")
+    git(path, "config", "user.name", "Test")
+    (path / "README.md").write_text("hello", "utf-8")
+    git(path, "add", "README.md")
+    git(path, "commit", "-m", "init")
+
+
+def make_run(workspace_id: str = "default", status: str = "running") -> Run:
+    """构造满足新契约的测试运行记录。"""
+    now = datetime.now(UTC)
+    return Run(
+        id=str(uuid4()),
+        organization_id="organization",
+        organization_revision=1,
+        instance_id="instance",
+        workspace_id=workspace_id,
+        title="任务",
+        input="任务",
+        status=status,
+        created_at=now,
+        started_at=now,
+    )
+
+
+def make_visit(run_id: str, status: str = "running") -> NodeRun:
+    """构造测试节点访问记录。"""
+    return NodeRun(
+        id=str(uuid4()),
+        run_id=run_id,
+        node_id="n1",
+        visit_no=1,
+        name="节点",
+        status=status,
+        created_at=datetime.now(UTC),
+    )
+
+
 @pytest.mark.asyncio
-async def test_worktree_is_created_per_run_and_shared_by_nodes(tmp_path):
+async def test_instance_worktree_is_stable_and_removed_keeping_branch(tmp_path):
     if not shutil.which("git"):
         pytest.skip("git 不可用")
     project = tmp_path / "project"
-    project.mkdir()
-    git(project, "init")
-    git(project, "config", "user.email", "test@example.com")
-    git(project, "config", "user.name", "Test")
-    (project / "README.md").write_text("hello", "utf-8")
-    git(project, "add", "README.md")
-    git(project, "commit", "-m", "init")
+    init_repo(project)
 
-    workspace = await prepare_workspace(tmp_path, "run-12345678", str(project), "worktree")
-
-    assert workspace.mode == "worktree"
+    workspace = await prepare_instance_workspace(tmp_path, "instance-12345678", str(project))
+    assert workspace.kind == "worktree"
     assert workspace.is_git
     assert workspace.path.is_dir()
     assert workspace.path != project
-    assert workspace.branch.startswith("asomforge/run-")
+    assert workspace.branch == "asomforge/org-instance"
     assert (workspace.path / "README.md").read_text("utf-8") == "hello"
+
+    again = await prepare_instance_workspace(tmp_path, "instance-12345678", str(project))
+    assert again.path == workspace.path
+    assert again.branch == workspace.branch
+
+    (workspace.path / "README.md").write_text("changed", "utf-8")
+    assert await worktree_is_dirty(workspace.path)
+    await remove_instance_workspace(str(project), workspace.path)
+    assert not workspace.path.exists()
+    branches = subprocess.run(
+        ["git", "branch", "--list", workspace.branch],
+        cwd=project,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    assert workspace.branch in branches
 
 
 @pytest.mark.asyncio
 async def test_non_git_project_falls_back_to_shared_directory(tmp_path):
     project = tmp_path / "plain"
     project.mkdir()
-    workspace = await prepare_workspace(tmp_path, "run-1", str(project), "worktree")
-    assert workspace.mode == "shared"
+    workspace = await prepare_instance_workspace(tmp_path, "instance-1", str(project))
+    assert workspace.kind == "shared"
+    assert not workspace.is_git
     assert workspace.path == project.resolve()
+    assert workspace.branch == ""
 
 
 @pytest.mark.asyncio
 async def test_startup_marks_unfinished_runs_and_requests_interrupted(tmp_path):
     store = RunStore(tmp_path / "runs" / "runs.sqlite3")
-    now = datetime.now(UTC)
-    run = Run(
-        id=str(uuid4()),
-        workflow_id="workflow",
-        workflow_revision=1,
-        title="中断",
-        input="任务",
-        status="running",
-        created_at=now,
-        started_at=now,
-    )
-    node = NodeRun(
-        id=str(uuid4()),
-        run_id=run.id,
-        node_id="n1",
-        name="节点",
-        status="running",
-        created_at=now,
-    )
-    await store.create_run(run, [node], "{}")
+    run = make_run()
+    node = make_visit(run.id)
+    await store.create_run(run, node, "{}", "{}")
     attempt = Attempt(
         id=str(uuid4()),
         node_run_id=node.id,
         attempt_no=1,
         platform="claude_code",
         status="running",
-        started_at=now,
+        started_at=datetime.now(UTC),
     )
     await store.create_attempt(attempt)
     await store.update_node_run(node.id, current_attempt_id=attempt.id)
@@ -92,7 +132,7 @@ async def test_startup_marks_unfinished_runs_and_requests_interrupted(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_old_messages_table_is_migrated_before_conversation_index(tmp_path):
+async def test_old_database_schema_is_rebuilt_for_organization_runs(tmp_path):
     path = tmp_path / "runs" / "runs.sqlite3"
     path.parent.mkdir(parents=True)
     with sqlite3.connect(path) as db:
@@ -102,42 +142,31 @@ async def test_old_messages_table_is_migrated_before_conversation_index(tmp_path
             "role TEXT NOT NULL, content TEXT NOT NULL, tool_name TEXT, tool_call_id TEXT, "
             "tool_calls TEXT, created_at TEXT NOT NULL)"
         )
+        db.execute("CREATE TABLE runs (id TEXT PRIMARY KEY, workflow_id TEXT)")
     store = RunStore(path)
-    await store.list_runs()
+    assert await store.list_runs() == []
     with sqlite3.connect(path) as db:
         columns = {row[1] for row in db.execute("PRAGMA table_info(messages)")}
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        run_columns = {row[1] for row in db.execute("PRAGMA table_info(runs)")}
     assert "conversation_id" in columns
+    assert version == 2
+    assert "organization_id" in run_columns
+    assert "workflow_id" not in run_columns
 
 
 async def seed_pending_request(store: RunStore, request_id: str) -> RuntimeRequest:
     """插入一个等待回答的 Run、节点与运行时请求。"""
-    now = datetime.now(UTC)
-    run = Run(
-        id=str(uuid4()),
-        workflow_id="workflow",
-        workflow_revision=1,
-        title="等待回答",
-        input="任务",
-        status="waiting_input",
-        created_at=now,
-        started_at=now,
-    )
-    node = NodeRun(
-        id=str(uuid4()),
-        run_id=run.id,
-        node_id="n1",
-        name="节点",
-        status="waiting_input",
-        created_at=now,
-    )
-    await store.create_run(run, [node], "{}")
+    run = make_run(status="waiting_input")
+    node = make_visit(run.id, status="waiting_input")
+    await store.create_run(run, node, "{}", "{}")
     attempt = Attempt(
         id=str(uuid4()),
         node_run_id=node.id,
         attempt_no=1,
         platform="claude_code",
         status="waiting_input",
-        started_at=now,
+        started_at=datetime.now(UTC),
     )
     await store.create_attempt(attempt)
     await store.update_node_run(node.id, current_attempt_id=attempt.id)

@@ -1,16 +1,18 @@
-# 调度有向图 Workflow、维护运行时请求并调用平台 CLI 适配器。
+# 调度组织循环协作图、管理交接生效、持久会话、验收与并发上限。
 # @author tianjun
 import asyncio
 import json
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from asomforge.agent.contracts import AgentCard
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.resources.service import ConfigurationService
+from asomforge.organization.contracts import AgentNode, Organization
+from asomforge.organization.service import InstanceService, OrganizationService
 from asomforge.runner.artifacts import ArtifactStore
 from asomforge.runner.contracts import (
     AgentMessage,
@@ -18,6 +20,7 @@ from asomforge.runner.contracts import (
     Artifact,
     Attempt,
     Conversation,
+    Handoff,
     Message,
     NodeContext,
     NodeRun,
@@ -30,144 +33,105 @@ from asomforge.runner.contracts import (
     SessionRequest,
 )
 from asomforge.runner.ports import AgentRunner
-from asomforge.runner.store import RunStore
-from asomforge.runner.workspace import prepare_workspace
-from asomforge.workflow.contracts import (
-    AgentNode,
-    Edge,
-    HandoffContract,
-    Workflow,
-    normalize_workflow_data,
-)
-from asomforge.workflow.service import WorkflowService
-from asomforge.workspace.contracts import Workspace
-from asomforge.workspace.service import WorkspaceService
+from asomforge.runner.store import ACTIVE_VISIT_STATUSES, TERMINAL_RUN_STATUSES, RunStore
 
-RESUME_PROMPT = "继续之前未完成的任务，并给出最终结果。"
+RESUME_PROMPT = "继续之前未完成的任务，并按组织交接要求完成本次工作。"
+EDGE_HANDOFF_LIMIT = 3
+ACTIVATION_LIMIT = 50
+CORRECTION_RETRIES = 2
 logger = logging.getLogger(__name__)
 
 
 class RunEngine:
-    """执行单起点有向图 Workflow，并把 CLI 会话的提问转交给界面回答。"""
+    """执行组织实例的运行，通过 handoff 工具驱动节点访问与交接。"""
 
     def __init__(
         self,
         store: RunStore,
-        workflows: WorkflowService,
+        organizations: OrganizationService,
+        instances: InstanceService,
         configurations: ConfigurationService,
         artifacts: ArtifactStore,
         runner_factory: Callable[[str], AgentRunner],
-        workspace_root: Path,
-        workspaces: WorkspaceService,
     ):
-        """注入运行仓储、配置服务、产物存储、适配器工厂和工作区服务。"""
+        """注入运行仓储、组织服务、配置、产物存储和适配器工厂。"""
         self.store = store
-        self.workflows = workflows
+        self.organizations = organizations
+        self.instances = instances
         self.configurations = configurations
         self.artifacts = artifacts
         self.runner_factory = runner_factory
-        self.workspace_root = workspace_root
-        self.workspaces = workspaces
-        self.tasks: dict[str, asyncio.Task] = {}
+        self.visit_tasks: dict[str, asyncio.Task] = {}
+        self.pumps: set[asyncio.Task] = set()
+        self.active_visits: set[str] = set()
         self.pending: dict[str, asyncio.Future[SessionAnswer]] = {}
+        self.run_locks: dict[str, asyncio.Lock] = {}
+        self.start_lock = asyncio.Lock()
 
-    async def start_run(self, workflow_id: str, request: RunCreate) -> Run:
-        """解析执行工作区并启动一个后台 Run。"""
-        workflow = self.workflows.get(workflow_id)
-        self.workflows.validate_resources(workflow)
-        workflow = self.workflows.resolve_agents(workflow)
-        workspace_record = self.workspaces.resolve_for_run(
-            request.workspace_id, workflow.workspace_path, workflow.workspace_mode
-        )
-        ordered = workflow.ordered()
-        now = datetime.now(UTC)
-        run = Run(
-            id=str(uuid4()),
-            workflow_id=workflow.id,
-            workflow_revision=workflow.revision,
-            title=(request.title or request.input.strip()[:40] or "未命名运行"),
-            input=request.input,
-            status="running",
-            workspace_id=workspace_record.id,
-            created_at=now,
-            started_at=now,
-        )
-        workspace = await prepare_workspace(
-            self.workspace_root, run.id, workspace_record.root_path, workspace_record.mode
-        )
-        run = run.model_copy(
-            update={
-                "workspace_path": str(workspace.path),
-                "workspace_mode": workspace.mode,
-                "workspace_branch": workspace.branch,
+    async def start_run(self, instance_id: str, request: RunCreate) -> Run:
+        """检查实例空闲后固定组织快照并启动一次新运行。"""
+        input_text = request.input.strip()
+        if not input_text:
+            raise ConfigurationError("请填写任务说明", 422)
+        async with self.start_lock:
+            instance = self.instances.get(instance_id)
+            if await self.store.has_active_run(instance.id):
+                raise ConfigurationError("组织实例正在执行任务，请等待当前任务结束", 409)
+            snapshot = self.instances.snapshot_for(instance)
+            resolved = self.organizations.resolve_agents(snapshot)
+            self.organizations.validate_resources(resolved, require_profiles=False)
+            cards = {
+                node.id: self.organizations.card_for(snapshot, node.id) for node in resolved.nodes
             }
-        )
-        reused = await self._reused_conversations(request, workflow, workspace_record.id)
-        nodes = []
-        conversations = []
-        for index, node in enumerate(ordered):
-            conversation_id = reused.get(node.id, "")
-            if not conversation_id:
-                conversation = Conversation(
-                    id=str(uuid4()),
-                    workspace_id=workspace_record.id,
-                    workflow_id=workflow.id,
-                    node_id=node.id,
-                    title=f"{workflow.name} · {node.name}",
-                    agent_profile_id=node.profile_id,
-                    agent_name=node.name,
-                    last_run_id=run.id,
-                    created_at=now,
-                    updated_at=now,
-                )
-                conversations.append(conversation)
-                conversation_id = conversation.id
-            nodes.append(
-                NodeRun(
-                    id=str(uuid4()),
-                    run_id=run.id,
-                    node_id=node.id,
-                    conversation_id=conversation_id,
-                    name=node.name,
-                    order_index=index,
-                    status="pending",
-                    created_at=now,
-                )
+            now = datetime.now(UTC)
+            run = Run(
+                id=str(uuid4()),
+                organization_id=instance.organization_id,
+                organization_revision=instance.organization_revision,
+                instance_id=instance.id,
+                workspace_id=instance.workspace_id,
+                title=(request.title or input_text[:40] or "未命名运行"),
+                input=input_text,
+                status="running",
+                workspace_path=instance.worktree_path,
+                workspace_branch=instance.worktree_branch,
+                workspace_kind=instance.worktree_kind,
+                created_at=now,
+                started_at=now,
             )
-        await self.store.create_run(run, nodes, workflow.model_dump_json(), conversations)
-        await self._event(run.id, None, "run.updated", {"status": run.status})
-        self._spawn(run.id, self._run_from(run.id, None))
+            root = resolved.root()
+            conversation = await self._ensure_conversation(instance, root)
+            visit = NodeRun(
+                id=str(uuid4()),
+                run_id=run.id,
+                node_id=root.id,
+                visit_no=1,
+                conversation_id=conversation.id,
+                name=root.name,
+                status="pending",
+                created_at=now,
+            )
+            cards_json = json.dumps(
+                {key: card.model_dump(mode="json") for key, card in cards.items()},
+                ensure_ascii=False,
+            )
+            await self.store.create_run(run, visit, resolved.model_dump_json(), cards_json)
+            await self._event(
+                run.id, visit.id, "node.updated", {"status": "pending", "visit_no": 1}
+            )
+            await self._event(run.id, None, "run.updated", {"status": "running"})
+        self._spawn_pump(run.id)
         return run
 
-    async def _reused_conversations(
-        self, request: RunCreate, workflow: Workflow, workspace_id: str
-    ) -> dict[str, str]:
-        """校验来源运行并返回按节点复用的对话线程。"""
-        if not request.continue_run_id:
-            return {}
-        source = await self.store.get_run(request.continue_run_id)
-        if source.status in ("running", "waiting_input", "waiting_review"):
-            raise ConfigurationError("运行尚未结束，暂不能复用其对话", 409)
-        if source.workflow_id != workflow.id:
-            raise ConfigurationError("只能复用同一流程模板的历史对话", 409)
-        if source.workspace_id != workspace_id:
-            raise ConfigurationError("只能复用同一工作区中的历史对话", 409)
-        reused = {
-            node.node_id: node.conversation_id
-            for node in await self.store.get_node_runs(source.id)
-            if node.conversation_id
-        }
-        if not reused:
-            raise ConfigurationError("该运行没有可复用的对话线程", 409)
-        return reused
-
     async def detail(self, run_id: str) -> RunDetail:
-        """组装运行详情、请求历史和固定定义。"""
+        """组装运行详情、固定组织快照、交接和请求历史。"""
         run = await self.store.get_run(run_id)
         return RunDetail(
             run=run,
-            workflow=await self._workflow_for(run),
+            organization=await self.store.get_run_snapshot(run_id),
+            cards=await self.store.get_run_cards(run_id),
             nodes=await self.store.get_node_runs(run_id),
+            handoffs=await self.store.list_handoffs(run_id),
             attempts=await self.store.list_attempts(run_id),
             messages=await self.store.list_messages(run_id),
             conversations=await self.store.list_run_conversations(run_id),
@@ -193,176 +157,181 @@ class RunEngine:
                 "action": request.action,
             },
         )
-        await self._resume_node_status(
+        await self.store.update_attempt(request_record.attempt_id, status="running")
+        await self.store.update_node_run(request_record.node_run_id, status="running")
+        await self._event(
             run.id,
             request_record.node_run_id,
-            request_record.attempt_id,
-            request_record.request_id,
+            "request.answered",
+            {"request_id": request_record.request_id},
         )
+        await self._event(run.id, request_record.node_run_id, "node.updated", {"status": "running"})
         if not future.done():
             future.set_result(
                 SessionAnswer(answers=request.answers, text=request.text, action=request.action)
             )
+        await self._refresh_run_status(run.id)
         return answered
 
     async def review(self, run_id: str, node_run_id: str, request: ReviewRequest) -> None:
-        """处理待确认节点：通过后继续，或带反馈在同一会话中重做。"""
+        """处理节点验收：通过后生效交接，或带反馈在同一会话中重做。"""
         run = await self.store.get_run(run_id)
-        node_run = await self.store.get_node_run(node_run_id)
-        if node_run.run_id != run.id:
+        visit = await self.store.get_node_run(node_run_id)
+        if visit.run_id != run.id:
             raise ConfigurationError("节点运行不属于该 Run", 404)
-        if node_run.status != "waiting_review" or run.status != "waiting_review":
+        if visit.status != "waiting_review":
             raise ConfigurationError("该节点不在待确认状态", 409)
-        now = datetime.now(UTC)
+        if run.status in TERMINAL_RUN_STATUSES or run.status == "interrupted":
+            raise ConfigurationError("运行已结束，不能验收节点", 409)
+        snapshot = await self._require_snapshot(run.id)
         if request.action == "approve":
-            await self.store.update_node_run(
-                node_run.id,
-                status="succeeded",
-                review_status="approved",
-                reviewed_at=now,
-                finished_at=now,
-                error=None,
-            )
-            await self.store.update_run(run.id, status="running", error=None, finished_at=None)
-            await self._event(run.id, node_run.id, "node.updated", {"status": "succeeded"})
-            await self._event(run.id, None, "run.updated", {"status": "running"})
-            self._spawn(run.id, self._run_from(run.id, None))
+            if visit.limit_pause is not None:
+                raise ConfigurationError("该节点已达到交接上限，请在收件箱确认继续", 409)
+            accepted = await self._accept_visit(run, snapshot, visit)
+            if accepted:
+                await self.store.update_run(run.id, status="running", error=None, finished_at=None)
+                await self._refresh_run_status(run.id)
+                self._spawn_pump(run.id)
             return
-
         feedback = request.feedback.strip()
         if not feedback:
             raise ConfigurationError("要求修改时请填写反馈", 422)
-        session_id = ""
-        if node_run.current_attempt_id:
-            session_id = (await self.store.get_attempt(node_run.current_attempt_id)).session_id
+        await self.store.clear_proposed_handoffs(visit.id)
+        now = datetime.now(UTC)
         await self.store.update_node_run(
-            node_run.id,
+            visit.id,
             status="running",
             review_status="changes",
             review_feedback=feedback,
             reviewed_at=now,
             finished_at=None,
             error=None,
+            limit_pause=None,
         )
         await self.store.update_run(run.id, status="running", error=None, finished_at=None)
-        await self._event(run.id, node_run.id, "node.updated", {"status": "running"})
+        await self._event(
+            run.id, visit.id, "node.updated", {"status": "running", "visit_no": visit.visit_no}
+        )
         await self._event(run.id, None, "run.updated", {"status": "running"})
-        self._spawn(run.id, self._run_from(run.id, node_run.node_id, session_id, feedback))
+        self._spawn_visit_task(run.id, visit.id, feedback)
+
+    async def resolve_limit(self, run_id: str, node_run_id: str) -> None:
+        """在收件箱确认继续执行，增加所需额度并生效等待中的交接。"""
+        run = await self.store.get_run(run_id)
+        visit = await self.store.get_node_run(node_run_id)
+        if visit.run_id != run.id:
+            raise ConfigurationError("节点运行不属于该 Run", 404)
+        if visit.status != "waiting_review" or visit.limit_pause is None:
+            raise ConfigurationError("该节点没有等待确认的交接上限", 409)
+        snapshot = await self._require_snapshot(run.id)
+        violations = visit.limit_pause.get("violations", [])
+        grants = await self.store.get_limit_grants(run.id)
+        edges = dict(grants.get("edges") or {})
+        for violation in violations:
+            shortfall = max(0, int(violation["count"]) - int(violation["limit"]))
+            if violation["kind"] == "activations":
+                bump = max(ACTIVATION_LIMIT, shortfall)
+                grants["activations"] = int(grants.get("activations", 0)) + bump
+            else:
+                key = f"{violation['source_node_id']}->{violation['target_node_id']}"
+                bump = max(EDGE_HANDOFF_LIMIT, shortfall)
+                edges[key] = int(edges.get(key, 0)) + bump
+        grants["edges"] = edges
+        await self.store.update_run(
+            run.id, status="running", error=None, finished_at=None, limit_grants=grants
+        )
+        await self.store.update_node_run(visit.id, limit_pause=None)
+        await self._event(run.id, visit.id, "limit.resolved", {"granted": violations})
+        await self._event(run.id, None, "run.updated", {"status": "running"})
+        fresh = await self.store.get_node_run(visit.id)
+        accepted = await self._accept_visit(run, snapshot, fresh)
+        if accepted:
+            await self._refresh_run_status(run.id)
+            self._spawn_pump(run.id)
 
     async def retry(self, run_id: str, node_run_id: str) -> None:
-        """为失败节点创建新的执行尝试。"""
+        """为失败节点创建新的执行尝试并恢复运行。"""
         run = await self.store.get_run(run_id)
-        node_run = await self.store.get_node_run(node_run_id)
-        if node_run.run_id != run.id:
+        visit = await self.store.get_node_run(node_run_id)
+        if visit.run_id != run.id:
             raise ConfigurationError("节点运行不属于该 Run", 404)
-        if node_run.status != "failed":
-            raise ConfigurationError("只有失败节点可以重试", 409)
+        if visit.status != "failed" or run.status != "failed":
+            raise ConfigurationError("只有失败运行中的失败节点可以重试", 409)
+        await self.store.clear_proposed_handoffs(visit.id)
         await self.store.update_run(run.id, status="running", error=None, finished_at=None)
-        await self.store.update_node_run(node_run.id, status="ready", error=None, finished_at=None)
-        await self._event(run.id, node_run.id, "run.updated", {"status": "running"})
-        await self._event(run.id, node_run.id, "node.updated", {"status": "ready"})
-        self._spawn(run.id, self._run_from(run.id, node_run.node_id))
+        await self.store.update_node_run(
+            visit.id, status="running", error=None, finished_at=None, limit_pause=None
+        )
+        await self._event(
+            run.id, visit.id, "node.updated", {"status": "running", "visit_no": visit.visit_no}
+        )
+        await self._event(run.id, None, "run.updated", {"status": "running"})
+        self._spawn_visit_task(run.id, visit.id, None)
 
     async def resume(self, run_id: str) -> None:
-        """用原生会话 ID 手动恢复被应用停止中断的 Run。"""
+        """用原生会话恢复被应用停止中断的运行。"""
         run = await self.store.get_run(run_id)
         if run.status != "interrupted":
             raise ConfigurationError("只有已中断的运行可以恢复", 409)
-        workflow = await self._workflow_for(run)
-        if workflow is None:
-            raise ConfigurationError("流程定义不存在，无法恢复运行")
-        self.workflows.validate_resources(workflow, require_profiles=False)
-        if not run.workspace_path or not Path(run.workspace_path).is_dir():
-            record = self._workspace_record(run, workflow)
-            workspace = await prepare_workspace(
-                self.workspace_root, run.id, record.root_path, record.mode
-            )
-            await self.store.update_run(
-                run.id,
-                workspace_id=record.id,
-                workspace_path=str(workspace.path),
-                workspace_mode=workspace.mode,
-                workspace_branch=workspace.branch,
-            )
-        node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
-        target = next(
-            (
-                node
-                for node in workflow.ordered()
-                if node.id in node_runs
-                and node_runs[node.id].status not in ("succeeded", "skipped", "canceled")
-            ),
-            None,
-        )
-        if target is None:
+        await self._require_snapshot(run.id)
+        visits = await self.store.get_node_runs(run.id)
+        interrupted = [item for item in visits if item.status == "interrupted"]
+        if not interrupted:
             raise ConfigurationError("没有需要恢复的节点", 409)
-        node_run = node_runs[target.id]
-        session_id = ""
-        if node_run.current_attempt_id:
-            session_id = (await self.store.get_attempt(node_run.current_attempt_id)).session_id
-        for item in node_runs.values():
-            if item.id == node_run.id or item.status in ("succeeded", "skipped", "canceled"):
-                continue
-            if item.status in ("running", "waiting_input", "interrupted"):
-                await self.store.update_node_run(item.id, status="pending", finished_at=None)
+        resumable: list[NodeRun] = []
+        for visit in interrupted:
+            conversation = await self.store.get_conversation(visit.conversation_id)
+            session_id = conversation.session_id
+            if not session_id and visit.current_attempt_id:
+                session_id = (await self.store.get_attempt(visit.current_attempt_id)).session_id
+            if not session_id:
+                raise ConfigurationError("存在未保存原生会话的节点，无法恢复运行", 409)
+            resumable.append(visit)
+        for visit in resumable:
+            await self.store.clear_proposed_handoffs(visit.id)
+            await self.store.update_node_run(
+                visit.id, status="pending", finished_at=None, error=None, limit_pause=None
+            )
+            await self._event(
+                run.id, visit.id, "node.updated", {"status": "pending", "visit_no": visit.visit_no}
+            )
         await self.store.update_run(run.id, status="running", error=None, finished_at=None)
-        await self.store.update_node_run(node_run.id, status="ready", error=None, finished_at=None)
-        await self._event(run.id, node_run.id, "run.updated", {"status": "running"})
-        await self._event(run.id, node_run.id, "node.updated", {"status": "ready"})
-        self._spawn(run.id, self._run_from(run.id, node_run.node_id, session_id))
+        await self._event(run.id, None, "run.updated", {"status": "running"})
+        self._spawn_pump(run.id)
 
     async def cancel(self, run_id: str) -> None:
-        """取消 Run，停止后台任务并取消待处理请求。"""
+        """取消运行，停止后台任务并取消未处理请求与交接。"""
         run = await self.store.get_run(run_id)
-        if run.status in ("succeeded", "failed", "canceled"):
+        if run.status in TERMINAL_RUN_STATUSES:
             return
-        task = self.tasks.get(run_id)
-        if task is not None and not task.done():
-            task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
         now = datetime.now(UTC)
-        for node_run in await self.store.get_node_runs(run_id):
-            if node_run.status in (
-                "running",
-                "waiting_input",
-                "waiting_review",
-                "ready",
-                "pending",
-            ):
-                await self.store.update_node_run(node_run.id, status="canceled", finished_at=now)
-                if node_run.current_attempt_id:
+        await self.store.update_run(run_id, status="canceled", finished_at=now, error=None)
+        visits = await self.store.get_node_runs(run_id)
+        tasks = [
+            self.visit_tasks[visit.id]
+            for visit in visits
+            if visit.id in self.visit_tasks and not self.visit_tasks[visit.id].done()
+        ]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        for visit in await self.store.get_node_runs(run_id):
+            if visit.status in (*ACTIVE_VISIT_STATUSES, "interrupted"):
+                await self.store.update_node_run(visit.id, status="canceled", finished_at=now)
+                if visit.current_attempt_id:
                     await self.store.update_attempt(
-                        node_run.current_attempt_id, status="canceled", finished_at=now
+                        visit.current_attempt_id, status="canceled", finished_at=now
                     )
+                await self._event(run.id, visit.id, "node.updated", {"status": "canceled"})
         await self.store.cancel_pending_requests(run_id)
-        await self.store.update_run(run_id, status="canceled", finished_at=now)
+        await self.store.cancel_open_handoffs(run_id)
         await self._event(run_id, None, "run.canceled", {"status": "canceled"})
 
     async def recover_interrupted(self) -> int:
-        """自动恢复应用停止前中断且保存了原生会话的 Run，每个 Run 只尝试一次。"""
+        """自动恢复应用停止前中断且保存了原生会话的运行，每个运行只尝试一次。"""
         recovered = 0
         for run in await self.store.list_interrupted_runs():
-            workflow = await self._workflow_for(run)
-            if workflow is None:
-                continue
-            node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
-            target = next(
-                (
-                    node_runs[node.id]
-                    for node in workflow.ordered()
-                    if node.id in node_runs
-                    and node_runs[node.id].status not in ("succeeded", "canceled")
-                ),
-                None,
-            )
-            if target is None or not target.current_attempt_id:
-                continue
-            attempt = await self.store.get_attempt(target.current_attempt_id)
-            if not attempt.session_id:
-                continue
             await self.store.update_run(run.id, auto_recovered=1)
             try:
                 await self.resume(run.id)
@@ -376,430 +345,399 @@ class RunEngine:
 
     async def shutdown(self) -> None:
         """停止后台任务并把未完成的运行标记为中断。"""
-        tasks = [task for task in self.tasks.values() if not task.done()]
+        tasks = [task for task in [*self.visit_tasks.values(), *self.pumps] if not task.done()]
         for task in tasks:
             task.cancel()
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
-        self.tasks.clear()
+        self.visit_tasks.clear()
+        self.pumps.clear()
+        self.active_visits.clear()
         self.pending.clear()
         await self.store.interrupt_unfinished()
 
-    async def _run_from(
-        self,
-        run_id: str,
-        node_id: str | None,
-        session_id: str = "",
-        feedback: str = "",
-    ) -> None:
-        """按图推进链路，并处理未捕获异常。"""
+    def _lock_for(self, run_id: str) -> asyncio.Lock:
+        """返回某个运行的调度锁。"""
+        lock = self.run_locks.get(run_id)
+        if lock is None:
+            lock = asyncio.Lock()
+            self.run_locks[run_id] = lock
+        return lock
+
+    def _spawn_pump(self, run_id: str) -> None:
+        """启动一次运行调度任务并跟踪其生命周期。"""
+        task = asyncio.create_task(self._pump_guarded(run_id))
+        self.pumps.add(task)
+        task.add_done_callback(self.pumps.discard)
+
+    def _spawn_visit_task(self, run_id: str, visit_id: str, input_text: str | None) -> None:
+        """启动一个节点访问的后台执行任务。"""
+        self.active_visits.add(visit_id)
+        task = asyncio.create_task(self._visit_task(run_id, visit_id, input_text))
+        self.visit_tasks[visit_id] = task
+
+        def cleanup(done: asyncio.Task) -> None:
+            """任务结束时清理自身记录，避免覆盖新任务。"""
+            if self.visit_tasks.get(visit_id) is done:
+                self.visit_tasks.pop(visit_id, None)
+
+        task.add_done_callback(cleanup)
+
+    async def _pump_guarded(self, run_id: str) -> None:
+        """推进调度并捕获未处理异常。"""
         try:
+            await self._pump(run_id)
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            await self._fail_run(run_id, _safe_message(error))
+
+    async def _pump(self, run_id: str) -> None:
+        """消费等待中的交接、启动待执行访问并刷新运行状态。"""
+        async with self._lock_for(run_id):
             run = await self.store.get_run(run_id)
-            workflow = await self._workflow_for(run)
-            if workflow is None:
-                raise ConfigurationError("流程定义不存在，无法继续运行")
-            await self._execute_graph(run, workflow, node_id, session_id, feedback)
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
-            await self._fail_run(run_id, error)
-
-    def _workspace_record(self, run: Run, workflow: Workflow) -> Workspace:
-        """读取 Run 绑定的工作区，旧记录回退到流程遗留目录或默认工作区。"""
-        if run.workspace_id:
-            return self.workspaces.get(run.workspace_id)
-        return self.workspaces.resolve_for_run(
-            None, workflow.workspace_path, workflow.workspace_mode
-        )
-
-    async def _workflow_for(self, run: Run) -> Workflow | None:
-        """优先返回 Run 启动时的定义，旧记录回退到当前文件。"""
-        snapshot = await self.store.get_run_snapshot(run.id)
-        if snapshot is not None:
-            return Workflow.model_validate(normalize_workflow_data(snapshot))
-        try:
-            return self.workflows.get(run.workflow_id)
-        except ConfigurationError as error:
-            if error.status == 404:
-                return None
-            raise
-
-    async def _execute_graph(
-        self,
-        run: Run,
-        workflow: Workflow,
-        start_node_id: str | None = None,
-        session_id: str = "",
-        feedback: str = "",
-    ) -> None:
-        """并发推进就绪节点，直到完成、失败或挂起等待确认。"""
-        forced = start_node_id
-        while True:
-            current = await self.store.get_run(run.id)
-            if current.status in ("failed", "interrupted", "canceled"):
-                return
-            node_runs = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
-            ready, skipped, waiting = await self._next_ready(workflow, node_runs)
-            if skipped:
-                now = datetime.now(UTC)
-                for item in skipped:
-                    await self.store.update_node_run(item.id, status="skipped", finished_at=now)
-                    await self._event(run.id, item.id, "node.updated", {"status": "skipped"})
-                continue
-            params: dict[str, tuple[str, str]] = {}
-            if forced is not None:
-                node = next((item for item in workflow.ordered() if item.id == forced), None)
-                if node is None:
-                    raise ConfigurationError("节点已不在当前流程中，无法继续运行")
-                node_run = node_runs.get(node.id)
-                forced = None
-                if node_run is None or node_run.status in ("succeeded", "skipped", "canceled"):
-                    continue
-                ready = [node]
-                params[node.id] = (session_id, feedback)
-            if not ready:
-                if waiting:
-                    return
-                unresolved = [
-                    item
-                    for item in node_runs.values()
-                    if item.status not in ("succeeded", "skipped", "canceled")
-                ]
-                if unresolved:
-                    raise ConfigurationError("没有可执行节点，流程状态不完整")
-                now = datetime.now(UTC)
-                await self.store.update_run(run.id, status="succeeded", finished_at=now, error=None)
-                await self._event(run.id, None, "run.updated", {"status": "succeeded"})
-                await self._event(run.id, None, "run.completed", {"status": "succeeded"})
-                return
-            outcomes = await self._execute_ready(run, workflow, ready, node_runs, params)
-            if any(outcome != "completed" for outcome in outcomes):
-                return
-
-    async def _next_ready(
-        self, workflow: Workflow, node_runs: dict[str, NodeRun]
-    ) -> tuple[list[AgentNode], list[NodeRun], bool]:
-        """计算可执行节点、应跳过节点以及是否仍有待确认节点。"""
-        ready: list[AgentNode] = []
-        skipped: list[NodeRun] = []
-        waiting = False
-        for node in workflow.ordered():
-            node_run = node_runs.get(node.id)
-            if node_run is None:
-                continue
-            if node_run.status in ("succeeded", "skipped", "canceled"):
-                continue
-            if node_run.status in ("running", "waiting_input", "waiting_review"):
-                waiting = waiting or node_run.status == "waiting_review"
-                continue
-            incoming = workflow.incoming_edges(node.id)
-            if not incoming:
-                ready.append(node)
-                continue
-            sources = [(edge, node_runs.get(edge.source)) for edge in incoming]
-            if any(
-                source is None or source.status not in ("succeeded", "skipped", "canceled")
-                for _, source in sources
+            if run.status in TERMINAL_RUN_STATUSES or run.status in (
+                "interrupted",
+                "waiting_limit",
             ):
-                continue
-            active = False
-            for edge, source in sources:
-                if source.status != "succeeded":
+                return
+            snapshot = await self._require_snapshot(run_id)
+            instance = self.instances.get(run.instance_id)
+            for handoff in await self.store.list_pending_handoffs(run_id):
+                if await self.store.active_visit_for_node(run_id, handoff.target_node_id):
                     continue
-                if await self._edge_active(edge, source):
-                    active = True
-                    break
-            if active:
-                ready.append(node)
-            else:
-                skipped.append(node_run)
-        return ready, skipped, waiting
+                node = snapshot.node(handoff.target_node_id)
+                if node is None:
+                    raise ConfigurationError("交接目标节点不存在")
+                visit_no = await self.store.next_visit_no(run_id, node.id)
+                conversation = await self._ensure_conversation(instance, node)
+                now = datetime.now(UTC)
+                visit = NodeRun(
+                    id=str(uuid4()),
+                    run_id=run_id,
+                    node_id=node.id,
+                    visit_no=visit_no,
+                    conversation_id=conversation.id,
+                    name=node.name,
+                    status="pending",
+                    created_at=now,
+                )
+                await self.store.create_node_run(visit)
+                await self.store.update_handoff(
+                    handoff.id,
+                    status="consumed",
+                    target_node_run_id=visit.id,
+                    updated_at=now,
+                )
+                await self._event(
+                    run_id,
+                    visit.id,
+                    "handoff.consumed",
+                    {
+                        "handoff_id": handoff.id,
+                        "source_node_id": handoff.source_node_id,
+                        "target_node_id": node.id,
+                        "visit_no": visit_no,
+                    },
+                )
+                await self._event(
+                    run_id, visit.id, "node.updated", {"status": "pending", "visit_no": visit_no}
+                )
+            for visit in await self.store.get_node_runs(run_id):
+                if visit.status != "pending" or visit.id in self.active_visits:
+                    continue
+                self._spawn_visit_task(run_id, visit.id, None)
+            await self._refresh_run_status(run_id)
 
-    async def _edge_active(self, edge: Edge, source_run: NodeRun) -> bool:
-        """判断源节点成功后这条边是否按条件激活。"""
-        if edge.condition is None:
-            return True
-        if not source_run.output_artifact_id:
-            return False
-        artifact = await self.store.get_artifact(source_run.run_id, source_run.output_artifact_id)
+    async def _visit_task(self, run_id: str, visit_id: str, input_text: str | None) -> None:
+        """执行节点访问并在结束后释放占用、重新调度。"""
         try:
-            data = json.loads(self.artifacts.read(artifact.path))
-        except ValueError:
-            return False
-        value: Any = data
-        for part in edge.condition.field.split("."):
-            if not isinstance(value, dict) or part not in value:
-                return False
-            value = value[part]
-        return _condition_text(value) == edge.condition.equals
-
-    async def _execute_ready(
-        self,
-        run: Run,
-        workflow: Workflow,
-        nodes: list[AgentNode],
-        node_runs: dict[str, NodeRun],
-        params: dict[str, tuple[str, str]],
-    ) -> list[str]:
-        """并发执行一批就绪节点，保留每个节点的执行结论。"""
-
-        async def execute(node: AgentNode) -> str:
-            """执行一个节点并返回结论。"""
-            session_id, feedback = params.get(node.id, ("", ""))
-            return await self._execute_node(
-                run, workflow, node, node_runs[node.id], session_id, feedback
-            )
-
-        return list(await asyncio.gather(*(execute(node) for node in nodes)))
-
-    async def _execute_node(
-        self,
-        run: Run,
-        workflow: Workflow,
-        node: AgentNode,
-        node_run: NodeRun,
-        session_id: str = "",
-        feedback: str = "",
-    ) -> str:
-        """执行单个节点并返回完成、待确认、中断或失败。"""
-        now = datetime.now(UTC)
-        await self.store.update_node_run(node_run.id, status="running", started_at=now, error=None)
-        await self._event(run.id, node_run.id, "node.updated", {"status": "running"})
-
-        attempt_no = node_run.attempt_count + 1
-        attempt = Attempt(
-            id=str(uuid4()),
-            node_run_id=node_run.id,
-            attempt_no=attempt_no,
-            platform=node.platform,
-            session_id=session_id,
-            status="running",
-            started_at=now,
-        )
-        await self.store.create_attempt(attempt)
-        await self.store.update_node_run(
-            node_run.id, attempt_count=attempt_no, current_attempt_id=attempt.id
-        )
-        await self._event(run.id, node_run.id, "attempt.started", {"attempt_id": attempt.id})
-
-        async def emit(message: AgentMessage) -> None:
-            """把适配器消息追加为运行事件和持久消息。"""
-            await self._store_message(run, node_run, attempt, message)
-
-        async def ask(request: SessionRequest) -> SessionAnswer:
-            """保存运行时请求并等待界面回答。"""
-            return await self._ask(run, node_run, attempt, request)
-
-        try:
-            runner = self.runner_factory(node.platform)
-            if feedback:
-                await emit(AgentMessage(role="user", content=feedback))
-            context = await self._build_context(
-                run, workflow, node, node_run, attempt, session_id, feedback
-            )
-            result = await runner.run(context, emit, ask)
+            await self._execute_visit(run_id, visit_id, input_text)
         except asyncio.CancelledError:
             raise
         except Exception as error:
-            await self._fail_node(run, node_run, attempt, _safe_message(error))
-            return "failed"
-
-        for message in result.messages:
-            await emit(message)
-        if result.session_id:
-            await self.store.update_attempt(attempt.id, session_id=result.session_id)
-
-        if result.status == "interrupted":
-            await self._interrupt_node(run, node_run, attempt, result.error)
-            return "interrupted"
-        if result.status == "failed":
-            await self._fail_node(run, node_run, attempt, result.error or "节点执行失败")
-            return "failed"
-        if not result.final_text.strip():
-            await self._fail_node(run, node_run, attempt, "节点没有产生最终文本")
-            return "failed"
-        current = await self.store.get_run(run.id)
-        if current.status in ("failed", "canceled", "interrupted"):
-            await self.store.update_node_run(
-                node_run.id, status="canceled", finished_at=datetime.now(UTC)
-            )
-            await self._event(run.id, node_run.id, "node.updated", {"status": "canceled"})
-            return "canceled"
-        return await self._complete_node(run, workflow, node, node_run, attempt, result.final_text)
-
-    async def _ask(
-        self, run: Run, node_run: NodeRun, attempt: Attempt, request: SessionRequest
-    ) -> SessionAnswer:
-        """持久化请求、切换等待状态，并挂起直到收到回答。"""
-        record = RuntimeRequest(
-            id=str(uuid4()),
-            run_id=run.id,
-            node_run_id=node_run.id,
-            attempt_id=attempt.id,
-            request_id=request.request_id,
-            kind=request.kind,
-            prompt=request.prompt,
-            options=request.options,
-            multiple=request.multiple,
-            allow_custom=request.allow_custom,
-            status="pending",
-        )
-        await self.store.add_request(record)
-        await self.store.update_attempt(attempt.id, status="waiting_input")
-        await self.store.update_node_run(node_run.id, status="waiting_input")
-        await self.store.update_run(run.id, status="waiting_input")
-        await self._event(
-            run.id,
-            node_run.id,
-            "request.asked",
-            {
-                "request_id": record.request_id,
-                "kind": record.kind,
-                "prompt": record.prompt,
-                "options": [option.model_dump() for option in record.options],
-            },
-        )
-        await self._event(run.id, node_run.id, "node.updated", {"status": "waiting_input"})
-        await self._event(run.id, None, "run.updated", {"status": "waiting_input"})
-
-        future: asyncio.Future[SessionAnswer] = asyncio.get_running_loop().create_future()
-        self.pending[record.request_id] = future
-        try:
-            return await future
+            await self._fail_visit(run_id, visit_id, _safe_message(error))
         finally:
-            self.pending.pop(record.request_id, None)
+            self.active_visits.discard(visit_id)
+            self._spawn_pump(run_id)
 
-    async def _resume_node_status(
-        self, run_id: str, node_run_id: str, attempt_id: str, request_id: str
-    ) -> None:
-        """回答后把 Run、节点和尝试切回执行中。"""
-        await self.store.update_attempt(attempt_id, status="running")
-        await self.store.update_node_run(node_run_id, status="running")
-        await self.store.update_run(run_id, status="running", error=None)
-        await self._event(run_id, node_run_id, "request.answered", {"request_id": request_id})
-        await self._event(run_id, node_run_id, "node.updated", {"status": "running"})
-        await self._event(run_id, None, "run.updated", {"status": "running"})
+    async def _execute_visit(self, run_id: str, visit_id: str, input_override: str | None) -> None:
+        """执行一次节点访问的多轮会话、交接校验、产物写入和验收分支。"""
+        run = await self.store.get_run(run_id)
+        if run.status in TERMINAL_RUN_STATUSES or run.status in ("interrupted", "canceled"):
+            return
+        snapshot = await self._require_snapshot(run_id)
+        cards = await self.store.get_run_cards(run_id)
+        visit = await self.store.get_node_run(visit_id)
+        if visit.status not in ("pending", "running"):
+            return
+        node = snapshot.node(visit.node_id)
+        if node is None:
+            raise ConfigurationError("节点已不在组织定义中")
+        conversation = await self.store.get_conversation(visit.conversation_id)
+        session_id = conversation.session_id
+        input_text = (
+            input_override
+            if input_override is not None
+            else await self._initial_input(run, snapshot, cards, visit)
+        )
+        corrections = 0
+        while True:
+            run = await self.store.get_run(run_id)
+            if run.status in TERMINAL_RUN_STATUSES or run.status in ("interrupted", "canceled"):
+                return
+            visit = await self.store.get_node_run(visit_id)
+            await self.store.clear_proposed_handoffs(visit.id)
+            now = datetime.now(UTC)
+            await self.store.update_node_run(
+                visit.id,
+                status="running",
+                started_at=visit.started_at or now,
+                error=None,
+                limit_pause=None,
+            )
+            await self._event(
+                run_id,
+                visit.id,
+                "node.updated",
+                {"status": "running", "visit_no": visit.visit_no},
+            )
+            attempt_no = visit.attempt_count + 1
+            attempt = Attempt(
+                id=str(uuid4()),
+                node_run_id=visit.id,
+                attempt_no=attempt_no,
+                platform=node.platform,
+                session_id=session_id,
+                status="running",
+                started_at=now,
+            )
+            await self.store.create_attempt(attempt)
+            await self.store.update_node_run(
+                visit.id, attempt_count=attempt_no, current_attempt_id=attempt.id
+            )
+            await self._event(
+                run_id,
+                visit.id,
+                "attempt.started",
+                {"attempt_id": attempt.id, "attempt_no": attempt_no},
+            )
 
-    async def _complete_node(
+            async def emit(
+                item: AgentMessage,
+                current_run: Run = run,
+                current_visit: NodeRun = visit,
+                current_attempt: Attempt = attempt,
+            ) -> None:
+                """保存一条适配器消息并广播事件。"""
+                await self._store_message(current_run, current_visit, current_attempt, item)
+
+            async def ask(
+                request: SessionRequest,
+                current_run: Run = run,
+                current_visit: NodeRun = visit,
+                current_attempt: Attempt = attempt,
+            ) -> SessionAnswer:
+                """保存运行时请求并等待界面回答。"""
+                return await self._ask(current_run, current_visit, current_attempt, request)
+
+            async def propose(
+                target: str,
+                summary: str,
+                inputs: list[str],
+                current_run: Run = run,
+                current_visit: NodeRun = visit,
+            ) -> str:
+                """校验并持久化本轮的交接建议。"""
+                return await self._propose(
+                    current_run, snapshot, current_visit, target, summary, inputs
+                )
+
+            async def record_session(
+                sid: str,
+                current_run: Run = run,
+                current_conversation: Conversation = conversation,
+                current_attempt: Attempt = attempt,
+            ) -> None:
+                """在会话首次创建时保存会话 ID，供应用重启后恢复。"""
+                await self.store.update_attempt(current_attempt.id, session_id=sid)
+                await self.store.update_conversation(
+                    current_conversation.id,
+                    session_id=sid,
+                    last_run_id=current_run.id,
+                    updated_at=datetime.now(UTC),
+                )
+
+            context = await self._build_context(
+                run,
+                snapshot,
+                cards,
+                node,
+                visit,
+                attempt,
+                conversation,
+                input_text,
+                session_id,
+                propose,
+                record_session,
+            )
+            try:
+                runner = self.runner_factory(node.platform)
+                result = await runner.run(context, emit, ask)
+            except asyncio.CancelledError:
+                raise
+            except Exception as error:
+                await self._fail_visit(run.id, visit.id, _safe_message(error), attempt.id)
+                return
+            for item in result.messages:
+                await emit(item)
+            if result.session_id:
+                await self.store.update_attempt(attempt.id, session_id=result.session_id)
+                await self.store.update_conversation(
+                    conversation.id,
+                    session_id=result.session_id,
+                    last_run_id=run.id,
+                    updated_at=datetime.now(UTC),
+                )
+                conversation = conversation.model_copy(update={"session_id": result.session_id})
+                session_id = result.session_id
+            if result.status == "interrupted":
+                await self._interrupt_visit(run, visit, attempt, result.error)
+                return
+            if result.status == "failed":
+                await self._fail_visit(run.id, visit.id, result.error or "节点执行失败", attempt.id)
+                return
+            current = await self.store.get_run(run.id)
+            if current.status in ("failed", "canceled", "interrupted"):
+                await self._abandon_visit(run.id, visit, attempt)
+                return
+            final_text = result.final_text
+            if not final_text.strip():
+                await self._fail_visit(run.id, visit.id, "节点没有产生最终文本", attempt.id)
+                return
+            proposed = await self.store.list_proposed_handoffs(visit.id)
+            outgoing = snapshot.outgoing_edges(node.id)
+            if outgoing and not proposed:
+                if corrections < CORRECTION_RETRIES:
+                    corrections += 1
+                    input_text = self._correction_prompt(snapshot, node)
+                    await emit(AgentMessage(role="system", content=input_text))
+                    await self.store.update_attempt(
+                        attempt.id,
+                        status="failed",
+                        finished_at=datetime.now(UTC),
+                        error="节点未调用 handoff 选择下游，已要求纠正",
+                    )
+                    continue
+                await self._fail_visit(
+                    run.id, visit.id, "节点没有选择交接对象，已重试 2 次", attempt.id
+                )
+                return
+            try:
+                path, size, sha256 = self.artifacts.write(run.id, visit.id, final_text)
+            except Exception as error:
+                await self._fail_visit(run.id, visit.id, _safe_message(error), attempt.id)
+                return
+            artifact = Artifact(
+                id=str(uuid4()),
+                run_id=run.id,
+                node_run_id=visit.id,
+                attempt_id=attempt.id,
+                path=path,
+                size=size,
+                sha256=sha256,
+            )
+            await self.store.add_artifact(artifact)
+            now = datetime.now(UTC)
+            await self.store.update_attempt(attempt.id, status="succeeded", finished_at=now)
+            await self.store.update_node_run(visit.id, output_artifact_id=artifact.id, error=None)
+            await self._event(
+                run.id,
+                visit.id,
+                "artifact.created",
+                {"artifact_id": artifact.id, "path": artifact.path},
+            )
+            visit = await self.store.get_node_run(visit.id)
+            if node.completion_mode == "confirm":
+                await self.store.update_node_run(
+                    visit.id,
+                    status="waiting_review",
+                    review_status="pending",
+                    review_feedback="",
+                    reviewed_at=None,
+                    finished_at=None,
+                    limit_pause=None,
+                )
+                await self._event(
+                    run.id,
+                    visit.id,
+                    "node.updated",
+                    {"status": "waiting_review", "visit_no": visit.visit_no},
+                )
+                await self._refresh_run_status(run.id)
+                return
+            await self._accept_visit(run, snapshot, visit)
+            return
+
+    def _correction_prompt(self, snapshot: Organization, node: AgentNode) -> str:
+        """组装要求节点调用 handoff 选择下游的纠正提示。"""
+        targets = "、".join(f"{child.id}（{child.name}）" for child in snapshot.children(node.id))
+        return (
+            "你本轮没有调用 handoff 工具交接给任何下游节点。"
+            f"请立即调用 handoff 工具，从这些直接下游节点中选择至少一个：{targets}。"
+        )
+
+    async def _initial_input(
         self,
         run: Run,
-        workflow: Workflow,
-        node: AgentNode,
-        node_run: NodeRun,
-        attempt: Attempt,
-        final_text: str,
+        snapshot: Organization,
+        cards: dict[str, AgentCard],
+        visit: NodeRun,
     ) -> str:
-        """写入产物，并按节点策略等待确认或直接完成。"""
-        outgoing = workflow.outgoing_edges(node.id)
-        contract = outgoing[0].contract if outgoing else HandoffContract(format="text")
-        try:
-            path, size, sha256, contract_data = self.artifacts.write(
-                run.id, node_run.id, contract.format, final_text, contract
-            )
-        except Exception as error:
-            await self._fail_node(run, node_run, attempt, _safe_message(error))
-            return "failed"
-        artifact = Artifact(
-            id=str(uuid4()),
-            run_id=run.id,
-            node_run_id=node_run.id,
-            attempt_id=attempt.id,
-            format=contract.format,
-            path=path,
-            size=size,
-            sha256=sha256,
-            contract=contract_data,
-        )
-        await self.store.add_artifact(artifact)
-        now = datetime.now(UTC)
-        await self.store.update_attempt(attempt.id, status="succeeded", finished_at=now)
-        await self.store.update_node_run(
-            node_run.id,
-            output_artifact_id=artifact.id,
-            error=None,
-        )
-        await self._event(
-            run.id,
-            node_run.id,
-            "artifact.created",
-            {"artifact_id": artifact.id, "format": artifact.format, "path": artifact.path},
-        )
-        if node.completion_mode == "confirm":
-            await self.store.update_node_run(
-                node_run.id,
-                status="waiting_review",
-                review_status="pending",
-                review_feedback="",
-                reviewed_at=None,
-                finished_at=None,
-            )
-            await self.store.update_run(
-                run.id, status="waiting_review", error=None, finished_at=None
-            )
-            await self._event(run.id, node_run.id, "node.updated", {"status": "waiting_review"})
-            await self._event(run.id, None, "run.updated", {"status": "waiting_review"})
-            return "waiting_review"
-        await self.store.update_node_run(
-            node_run.id,
-            status="succeeded",
-            review_status="approved",
-            reviewed_at=now,
-            finished_at=now,
-            error=None,
-        )
-        await self._event(run.id, node_run.id, "node.updated", {"status": "succeeded"})
-        return "completed"
+        """生成节点访问的输入：起点任务、交接包或恢复提示。"""
+        handoff = await self.store.handoff_for_visit(visit.id)
+        if handoff is not None:
+            sender = snapshot.node(handoff.source_node_id)
+            sender_name = sender.name if sender is not None else handoff.source_node_id
+            sender_card = cards.get(handoff.source_node_id)
+            parts = [f"## 来自「{sender_name}」的交接"]
+            if sender_card is not None:
+                parts.append(_card_block(handoff.source_node_id, sender_name, sender_card))
+            parts.append("## 交接摘要")
+            parts.append(handoff.summary)
+            if handoff.inputs:
+                parts.append("## 交接输入")
+                parts.extend(f"- {item}" for item in handoff.inputs)
+            if handoff.artifact_id:
+                artifact = await self.store.get_artifact(run.id, handoff.artifact_id)
+                await self.store.update_node_run(visit.id, input_artifact_id=artifact.id)
+                parts.append("## 上游正式产物")
+                parts.append(self.artifacts.read(artifact.path))
+            return "\n\n".join(parts)
+        if visit.attempt_count > 0:
+            return RESUME_PROMPT
+        return run.input
 
     async def _build_context(
         self,
         run: Run,
-        workflow: Workflow,
+        snapshot: Organization,
+        cards: dict[str, AgentCard],
         node: AgentNode,
-        node_run: NodeRun,
+        visit: NodeRun,
         attempt: Attempt,
+        conversation: Conversation,
+        input_text: str,
         session_id: str,
-        feedback: str = "",
+        propose: Callable[[str, str, list[str]], Any],
+        record_session: Callable[[str], Any],
     ) -> NodeContext:
-        """解析激活的上游产物、节点提示词和 Skill 文件。"""
-        incoming = workflow.incoming_edges(node.id)
-        if feedback and not session_id and node_run.output_artifact_id:
-            previous = await self.store.get_artifact(run.id, node_run.output_artifact_id)
-            input_text = (
-                f"上一轮结果：\n{self.artifacts.read(previous.path)}\n\n用户反馈：{feedback}"
-            )
-        elif feedback:
-            input_text = feedback
-        elif session_id:
-            input_text = RESUME_PROMPT
-        else:
-            sources = {item.node_id: item for item in await self.store.get_node_runs(run.id)}
-            active = []
-            for edge in incoming:
-                source = sources.get(edge.source)
-                if source is None or source.status != "succeeded":
-                    continue
-                if await self._edge_active(edge, source):
-                    active.append(source)
-            if not active:
-                input_text = run.input
-            else:
-                loaded = []
-                for source in active:
-                    if not source.output_artifact_id:
-                        raise ConfigurationError("上游节点没有可用产物")
-                    artifact = await self.store.get_artifact(run.id, source.output_artifact_id)
-                    loaded.append((source, self.artifacts.read(artifact.path), artifact))
-                if len(loaded) == 1:
-                    source, content, artifact = loaded[0]
-                    input_text = content
-                    await self.store.update_node_run(node_run.id, input_artifact_id=artifact.id)
-                else:
-                    input_text = "\n\n".join(
-                        f"## {source.name}\n{content}" for source, content, _ in loaded
-                    )
-        outgoing = workflow.outgoing_edges(node.id)
-        output_contract = outgoing[0].contract if outgoing else HandoffContract(format="text")
-        system_prompt = self._system_prompt(node, output_contract)
+        """组装节点配置、子节点名片、交接说明和 Skill 文件。"""
+        children = snapshot.children(node.id)
+        child_cards = {
+            child.id: cards.get(child.id, AgentCard(role=child.name)) for child in children
+        }
+        system_prompt = self._system_prompt(snapshot, node, child_cards)
         skill_files: dict[str, bytes] = {}
         skill_refs = []
         for skill_id in node.skill_ids:
@@ -815,11 +753,12 @@ class RunEngine:
                 "platform": node.platform,
                 "model": node.model,
                 "permission_mode": node.permission_mode,
+                "conversation_id": conversation.id,
             },
         )
         return NodeContext(
             run_id=run.id,
-            node_run_id=node_run.id,
+            node_run_id=visit.id,
             attempt_id=attempt.id,
             node=node,
             platform=node.platform,
@@ -831,30 +770,302 @@ class RunEngine:
             allow_questions=node.allow_questions,
             skill_files=skill_files,
             session_id=session_id,
+            child_cards=child_cards,
+            propose_handoff=propose if child_cards else None,
+            session_sink=record_session,
         )
 
-    def _system_prompt(self, node: AgentNode, contract: HandoffContract) -> str:
-        """组装节点提示词，Skill 由平台 CLI 按需加载。"""
+    def _system_prompt(
+        self,
+        snapshot: Organization,
+        node: AgentNode,
+        child_cards: dict[str, AgentCard],
+    ) -> str:
+        """组装节点提示词、交接工具规则和下游名片。"""
         parts = [node.prompt.strip()]
-        parts.append("## 产物要求")
-        if contract.format == "json":
-            parts.append("请只输出合法 JSON，不要包裹 Markdown 代码块。")
-            if contract.json_schema:
-                parts.append(f"JSON Schema：{contract.json_schema}")
+        parts.append("## 组织协作与交接")
+        if child_cards:
+            parts.append(
+                "你所在的组织通过 handoff 工具完成协作。本轮结束时可以调用 handoff 工具"
+                "把任务交接给直接下游节点；一轮可以多次调用不同目标；同一目标重复调用以最后一次为准；"
+                "只能交接给下列直接下游节点；你的最终回复文本会作为正式产物自动附带给下游；"
+                "交接建议在本轮结束并验收通过后才生效；非终点节点必须至少交接给一个下游，"
+                "否则会被要求纠正（最多 2 次）。"
+            )
+            parts.append("### 可交接的直接下游节点名片")
+            for child in snapshot.children(node.id):
+                card = child_cards.get(child.id, AgentCard(role=child.name))
+                parts.append(_card_block(child.id, child.name, card))
         else:
-            parts.append("请输出最终文本作为本次产物。")
+            parts.append(
+                "你是本组织的终点节点，没有下游节点，无需调用 handoff 工具；"
+                "请直接完成并输出最终文本。"
+            )
+        parts.append(
+            "## 产物要求\n请把最终结果完整写入最终回复文本，它会作为本次访问的正式产物保存。"
+        )
         return "\n\n".join(parts)
 
+    async def _propose(
+        self,
+        run: Run,
+        snapshot: Organization,
+        visit: NodeRun,
+        target: str,
+        summary: str,
+        inputs: list[str],
+    ) -> str:
+        """校验交接目标并持久化本轮交接建议。"""
+        node = snapshot.node(visit.node_id)
+        if node is None:
+            raise ValueError("当前节点不在组织定义中")
+        edge = next(
+            (item for item in snapshot.outgoing_edges(node.id) if item.target == target),
+            None,
+        )
+        if edge is None or snapshot.node(target) is None:
+            names = []
+            for item in snapshot.outgoing_edges(node.id):
+                target_node = snapshot.node(item.target)
+                names.append(f"{item.target}（{target_node.name if target_node else ''}）")
+            allowed = "、".join(names)
+            raise ValueError(f"交接目标不合法，只能交接给直接下游节点：{allowed or '无'}")
+        clean_summary = summary.strip()
+        if not clean_summary:
+            raise ValueError("交接摘要不能为空")
+        clean_inputs = [item.strip() for item in inputs if item.strip()]
+        now = datetime.now(UTC)
+        handoff = Handoff(
+            id=str(uuid4()),
+            run_id=run.id,
+            source_node_run_id=visit.id,
+            source_node_id=node.id,
+            target_node_id=target,
+            summary=clean_summary,
+            inputs=clean_inputs,
+            status="proposed",
+            created_at=now,
+            updated_at=now,
+        )
+        saved = await self.store.save_proposed_handoff(handoff)
+        await self._event(
+            run.id,
+            visit.id,
+            "handoff.proposed",
+            {
+                "handoff_id": saved.id,
+                "source_node_id": node.id,
+                "target_node_id": target,
+                "summary": saved.summary,
+                "inputs": saved.inputs,
+            },
+        )
+        return "交接建议已记录，本轮结束并验收通过后生效。"
+
+    async def _accept_visit(self, run: Run, snapshot: Organization, visit: NodeRun) -> bool:
+        """验收通过节点访问：检查上限后激活交接或标记终点完成。"""
+        node = snapshot.node(visit.node_id)
+        if node is None:
+            raise ConfigurationError("节点已不在组织定义中")
+        proposed = await self.store.list_proposed_handoffs(visit.id)
+        outgoing = snapshot.outgoing_edges(node.id)
+        if outgoing and not proposed:
+            raise ConfigurationError("节点没有可执行的交接，无法验收")
+        violations: list[dict] = []
+        if proposed:
+            visits_count = await self.store.count_visits(run.id)
+            grants = await self.store.get_limit_grants(run.id)
+            activation_limit = ACTIVATION_LIMIT + int(grants.get("activations", 0))
+            if visits_count + len(proposed) > activation_limit:
+                violations.append(
+                    {
+                        "kind": "activations",
+                        "count": visits_count + len(proposed),
+                        "limit": activation_limit,
+                    }
+                )
+            edge_grants = grants.get("edges") or {}
+            counts: dict[str, int] = {}
+            for item in proposed:
+                counts[item.target_node_id] = counts.get(item.target_node_id, 0) + 1
+            for target_id, new_count in counts.items():
+                existing = await self.store.count_edge_handoffs(run.id, node.id, target_id)
+                key = f"{node.id}->{target_id}"
+                limit = EDGE_HANDOFF_LIMIT + int(edge_grants.get(key, 0))
+                if existing + new_count > limit:
+                    violations.append(
+                        {
+                            "kind": "edge",
+                            "source_node_id": node.id,
+                            "target_node_id": target_id,
+                            "count": existing + new_count,
+                            "limit": limit,
+                        }
+                    )
+        if violations:
+            message = self._limit_message(snapshot, violations)
+            info = {"violations": violations, "message": message}
+            await self.store.update_node_run(
+                visit.id, status="waiting_review", limit_pause=info, finished_at=None
+            )
+            await self._event(
+                run.id, visit.id, "limit.paused", {"message": message, "violations": violations}
+            )
+            await self._event(
+                run.id,
+                visit.id,
+                "node.updated",
+                {"status": "waiting_review", "visit_no": visit.visit_no},
+            )
+            await self.store.update_run(
+                run.id, status="waiting_limit", finished_at=None, error=None
+            )
+            await self._event(run.id, None, "run.updated", {"status": "waiting_limit"})
+            return False
+        now = datetime.now(UTC)
+        for item in proposed:
+            await self.store.update_handoff(
+                item.id,
+                status="pending",
+                artifact_id=visit.output_artifact_id or "",
+                updated_at=now,
+            )
+            await self._event(
+                run.id,
+                visit.id,
+                "handoff.pending",
+                {
+                    "handoff_id": item.id,
+                    "source_node_id": node.id,
+                    "target_node_id": item.target_node_id,
+                    "summary": item.summary,
+                },
+            )
+        final_status = "handed_off" if proposed else "succeeded"
+        await self.store.update_node_run(
+            visit.id,
+            status=final_status,
+            review_status="approved",
+            reviewed_at=now,
+            finished_at=now,
+            limit_pause=None,
+            error=None,
+        )
+        await self._event(
+            run.id,
+            visit.id,
+            "node.updated",
+            {"status": final_status, "visit_no": visit.visit_no},
+        )
+        return True
+
+    def _limit_message(self, snapshot: Organization, violations: list[dict]) -> str:
+        """把上限违规列表转换为收件箱提示文本。"""
+        messages = []
+        for violation in violations:
+            if violation["kind"] == "activations":
+                messages.append(
+                    f"本次运行已达到 {violation['limit']} 次节点激活上限"
+                    f"（需要 {violation['count']} 次），确认后可继续执行。"
+                )
+                continue
+            source = snapshot.node(violation["source_node_id"])
+            target = snapshot.node(violation["target_node_id"])
+            source_name = source.name if source else violation["source_node_id"]
+            target_name = target.name if target else violation["target_node_id"]
+            messages.append(
+                f"从「{source_name}」到「{target_name}」的交接已达到 "
+                f"{violation['limit']} 次上限（需要 {violation['count']} 次），确认后可继续执行。"
+            )
+        return " ".join(messages)
+
+    async def _refresh_run_status(self, run_id: str) -> None:
+        """根据节点访问、待回答请求和上限暂停刷新运行状态。"""
+        run = await self.store.get_run(run_id)
+        if run.status in (*TERMINAL_RUN_STATUSES, "interrupted"):
+            return
+        visits = await self.store.get_node_runs(run_id)
+        if any(item.status == "waiting_review" and item.limit_pause for item in visits):
+            target = "waiting_limit"
+        elif await self.store.has_pending_requests(run_id):
+            target = "waiting_input"
+        elif any(item.status == "waiting_review" for item in visits):
+            target = "waiting_review"
+        elif any(item.status in ACTIVE_VISIT_STATUSES for item in visits) or (
+            await self.store.list_pending_handoffs(run_id)
+        ):
+            target = "running"
+        else:
+            target = "failed" if any(item.status == "failed" for item in visits) else "succeeded"
+        if target == run.status:
+            return
+        now = datetime.now(UTC)
+        if target == "succeeded":
+            await self.store.update_run(run_id, status=target, finished_at=now, error=None)
+            await self._event(run_id, None, "run.updated", {"status": target})
+            await self._event(run_id, None, "run.completed", {"status": target})
+            return
+        if target == "failed":
+            error = next(
+                (item.error for item in visits if item.status == "failed" and item.error),
+                "节点执行失败",
+            )
+            await self.store.update_run(run_id, status=target, finished_at=now, error=error)
+            await self._event(run_id, None, "run.failed", {"status": target, "error": error})
+            return
+        await self.store.update_run(run_id, status=target, error=None, finished_at=None)
+        await self._event(run_id, None, "run.updated", {"status": target})
+
+    async def _ask(
+        self, run: Run, visit: NodeRun, attempt: Attempt, request: SessionRequest
+    ) -> SessionAnswer:
+        """持久化请求、切换等待状态并挂起直到收到回答。"""
+        record = RuntimeRequest(
+            id=str(uuid4()),
+            run_id=run.id,
+            node_run_id=visit.id,
+            attempt_id=attempt.id,
+            request_id=request.request_id,
+            kind=request.kind,
+            prompt=request.prompt,
+            options=request.options,
+            multiple=request.multiple,
+            allow_custom=request.allow_custom,
+            status="pending",
+        )
+        await self.store.add_request(record)
+        future: asyncio.Future[SessionAnswer] = asyncio.get_running_loop().create_future()
+        self.pending[record.request_id] = future
+        try:
+            await self.store.update_attempt(attempt.id, status="waiting_input")
+            await self.store.update_node_run(visit.id, status="waiting_input")
+            await self._event(
+                run.id,
+                visit.id,
+                "request.asked",
+                {
+                    "request_id": record.request_id,
+                    "kind": record.kind,
+                    "prompt": record.prompt,
+                    "options": [option.model_dump() for option in record.options],
+                },
+            )
+            await self._event(run.id, visit.id, "node.updated", {"status": "waiting_input"})
+            await self._refresh_run_status(run.id)
+            return await future
+        finally:
+            self.pending.pop(record.request_id, None)
+
     async def _store_message(
-        self, run: Run, node_run: NodeRun, attempt: Attempt, item: AgentMessage
+        self, run: Run, visit: NodeRun, attempt: Attempt, item: AgentMessage
     ) -> None:
         """保存一条适配器消息并广播事件。"""
         message = Message(
             id=str(uuid4()),
             run_id=run.id,
-            node_run_id=node_run.id,
+            node_run_id=visit.id,
             attempt_id=attempt.id,
-            conversation_id=node_run.conversation_id,
+            conversation_id=visit.conversation_id,
             seq=0,
             role=item.role,
             content=item.content,
@@ -863,83 +1074,136 @@ class RunEngine:
             tool_calls=item.tool_calls or None,
         )
         stored = await self.store.add_message(message)
-        await self.store.touch_conversation(node_run.conversation_id, run.id)
+        await self.store.touch_conversation(visit.conversation_id, run.id)
         count = await self.store.count_messages(attempt.id)
         await self.store.update_attempt(attempt.id, message_count=count)
         await self._event(
             run.id,
-            node_run.id,
+            visit.id,
             "message.created",
             {"message_id": stored.id, "role": stored.role, "seq": stored.seq},
         )
 
-    async def _fail_node(self, run: Run, node_run: NodeRun, attempt: Attempt, message: str) -> None:
-        """标记节点和 Run 失败。"""
-        now = datetime.now(UTC)
-        await self.store.update_attempt(attempt.id, status="failed", finished_at=now, error=message)
-        await self.store.update_node_run(
-            node_run.id, status="failed", finished_at=now, error=message
-        )
-        await self.store.update_run(run.id, status="failed", finished_at=now, error=message)
-        await self._event(
-            run.id, node_run.id, "node.updated", {"status": "failed", "error": message}
-        )
-        await self._event(run.id, None, "run.failed", {"status": "failed", "error": message})
-
-    async def _interrupt_node(
-        self, run: Run, node_run: NodeRun, attempt: Attempt, message: str
+    async def _fail_visit(
+        self, run_id: str, visit_id: str, message: str, attempt_id: str | None = None
     ) -> None:
-        """记录节点因会话中断而未完成。"""
+        """标记节点失败并结束整个运行，缺少访问记录时转为运行失败。"""
+        try:
+            visit = await self.store.get_node_run(visit_id)
+        except ConfigurationError:
+            await self._fail_run(run_id, message)
+            return
         now = datetime.now(UTC)
-        await self.store.update_attempt(
-            attempt.id, status="interrupted", finished_at=now, error=message
-        )
-        await self.store.update_node_run(
-            node_run.id, status="interrupted", finished_at=now, error=message
-        )
-        await self.store.update_run(run.id, status="interrupted", finished_at=now, error=message)
-        await self._event(
-            run.id, node_run.id, "node.updated", {"status": "interrupted", "error": message}
-        )
-        await self._event(
-            run.id, None, "run.interrupted", {"status": "interrupted", "error": message}
-        )
-
-    async def _fail_run(self, run_id: str, error: Exception) -> None:
-        """处理调度层未捕获的异常并结束未完成节点。"""
-        message = _safe_message(error)
-        now = datetime.now(UTC)
-        for node_run in await self.store.get_node_runs(run_id):
-            if node_run.status not in (
-                "running",
-                "waiting_input",
-                "waiting_review",
-                "ready",
-                "pending",
-            ):
-                continue
-            await self.store.update_node_run(
-                node_run.id, status="failed", finished_at=now, error=message
+        target_attempt = attempt_id or visit.current_attempt_id
+        if target_attempt:
+            await self.store.update_attempt(
+                target_attempt, status="failed", finished_at=now, error=message
             )
-            if node_run.current_attempt_id:
-                await self.store.update_attempt(
-                    node_run.current_attempt_id, status="failed", finished_at=now, error=message
-                )
-        await self.store.cancel_pending_requests(run_id)
+        await self.store.update_node_run(
+            visit.id, status="failed", finished_at=now, error=message, limit_pause=None
+        )
+        await self._event(run_id, visit.id, "node.updated", {"status": "failed", "error": message})
+        await self._end_run_failed(run_id, visit.id, message)
+
+    async def _end_run_failed(self, run_id: str, failed_visit_id: str | None, message: str) -> None:
+        """失败时取消同运行其他活动访问、请求和未生效交接。"""
+        now = datetime.now(UTC)
         await self.store.update_run(run_id, status="failed", finished_at=now, error=message)
         await self._event(run_id, None, "run.failed", {"status": "failed", "error": message})
+        for other in await self.store.get_node_runs(run_id):
+            if other.id == failed_visit_id or other.status not in ACTIVE_VISIT_STATUSES:
+                continue
+            await self.store.update_node_run(other.id, status="canceled", finished_at=now)
+            if other.current_attempt_id:
+                await self.store.update_attempt(
+                    other.current_attempt_id,
+                    status="canceled",
+                    finished_at=now,
+                    error="其他节点失败，运行已结束",
+                )
+            await self._event(run_id, other.id, "node.updated", {"status": "canceled"})
+            task = self.visit_tasks.get(other.id)
+            if task is not None and not task.done():
+                task.cancel()
+        await self.store.cancel_pending_requests(run_id)
+        await self.store.cancel_open_handoffs(run_id)
 
-    def _spawn(self, run_id: str, coroutine) -> None:
-        """启动后台任务，只清理当前对应的任务记录。"""
-        task = asyncio.create_task(coroutine)
-        self.tasks[run_id] = task
+    async def _fail_run(self, run_id: str, message: str) -> None:
+        """处理调度层未捕获的异常并结束运行。"""
+        run = await self.store.get_run(run_id)
+        if run.status in (*TERMINAL_RUN_STATUSES, "interrupted"):
+            return
+        now = datetime.now(UTC)
+        await self.store.update_run(run_id, status="failed", finished_at=now, error=message)
+        await self._event(run_id, None, "run.failed", {"status": "failed", "error": message})
+        for visit in await self.store.get_node_runs(run_id):
+            if visit.status not in ACTIVE_VISIT_STATUSES:
+                continue
+            await self.store.update_node_run(
+                visit.id, status="failed", finished_at=now, error=message, limit_pause=None
+            )
+            if visit.current_attempt_id:
+                await self.store.update_attempt(
+                    visit.current_attempt_id, status="failed", finished_at=now, error=message
+                )
+            await self._event(
+                run_id, visit.id, "node.updated", {"status": "failed", "error": message}
+            )
+        await self.store.cancel_pending_requests(run_id)
+        await self.store.cancel_open_handoffs(run_id)
 
-        def cleanup(done: asyncio.Task) -> None:
-            """任务结束时移除自身，避免覆盖后启动的新任务。"""
-            if self.tasks.get(run_id) is done:
-                self.tasks.pop(run_id, None)
+    async def _abandon_visit(self, run_id: str, visit: NodeRun, attempt: Attempt) -> None:
+        """运行已终结时把仍在执行的访问和尝试标记为取消。"""
+        now = datetime.now(UTC)
+        await self.store.update_attempt(attempt.id, status="canceled", finished_at=now)
+        await self.store.update_node_run(visit.id, status="canceled", finished_at=now)
+        await self._event(run_id, visit.id, "node.updated", {"status": "canceled"})
 
-        task.add_done_callback(cleanup)
+    async def _interrupt_visit(
+        self, run: Run, visit: NodeRun, attempt: Attempt, message: str
+    ) -> None:
+        """记录节点访问因会话中断而未完成。"""
+        now = datetime.now(UTC)
+        text = message or "会话已中断"
+        await self.store.update_attempt(
+            attempt.id, status="interrupted", finished_at=now, error=text
+        )
+        await self.store.update_node_run(
+            visit.id, status="interrupted", finished_at=now, error=text
+        )
+        await self.store.update_run(run.id, status="interrupted", finished_at=now, error=text)
+        await self._event(
+            run.id, visit.id, "node.updated", {"status": "interrupted", "error": text}
+        )
+        await self._event(run.id, None, "run.interrupted", {"status": "interrupted", "error": text})
+
+    async def _ensure_conversation(self, instance: Any, node: AgentNode) -> Conversation:
+        """读取或创建组织实例成员的持久节点线程。"""
+        existing = await self.store.get_node_conversation(instance.id, node.id)
+        if existing is not None:
+            return existing
+        now = datetime.now(UTC)
+        conversation = Conversation(
+            id=str(uuid4()),
+            kind="node",
+            workspace_id=instance.workspace_id,
+            instance_id=instance.id,
+            node_id=node.id,
+            title=f"{instance.name} · {node.name}",
+            agent_profile_id=node.profile_id,
+            agent_name=node.name,
+            created_at=now,
+            updated_at=now,
+        )
+        await self.store.create_conversation(conversation)
+        return conversation
+
+    async def _require_snapshot(self, run_id: str) -> Organization:
+        """读取运行固定的组织快照，缺失时返回明确错误。"""
+        snapshot = await self.store.get_run_snapshot(run_id)
+        if snapshot is None:
+            raise ConfigurationError("运行缺少组织定义快照，无法继续")
+        return snapshot
 
     async def _event(
         self, run_id: str, node_run_id: str | None, event_type: str, payload: dict
@@ -948,15 +1212,21 @@ class RunEngine:
         await self.store.add_event(run_id, node_run_id, event_type, payload)
 
 
-def _condition_text(value: Any) -> str:
-    """把 JSON 值转换为条件比较使用的文本。"""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if value is None:
-        return "null"
-    if isinstance(value, (dict, list)):
-        return json.dumps(value, ensure_ascii=False, sort_keys=True)
-    return str(value)
+def _card_block(node_id: str, name: str, card: AgentCard) -> str:
+    """把自动名片渲染为可注入提示词和交接包的文本块。"""
+    capabilities = "；".join(card.capabilities) if card.capabilities else "无"
+    needs = "；".join(card.needs) if card.needs else "无"
+    outputs = "；".join(card.outputs) if card.outputs else "无"
+    return "\n".join(
+        [
+            f"- 节点 ID：{node_id}｜名称：{name}｜角色：{card.role or name}",
+            f"  简介：{card.summary or '无'}",
+            f"  能力：{capabilities}",
+            f"  需要：{needs}",
+            f"  产出：{outputs}",
+            f"  交接提示：{card.handoff_hint or '无'}",
+        ]
+    )
 
 
 def _safe_message(error: Exception) -> str:

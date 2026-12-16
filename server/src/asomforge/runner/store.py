@@ -1,4 +1,4 @@
-# 以 SQLite 保存运行、节点尝试、聊天线程、消息、请求、产物索引和事件。
+# 以 SQLite 保存组织运行、节点访问、交接、聊天线程、消息、请求、产物和事件。
 # @author tianjun
 import asyncio
 import json
@@ -8,7 +8,9 @@ from typing import Any
 
 import aiosqlite
 
+from asomforge.agent.contracts import AgentCard
 from asomforge.configuration.errors import ConfigurationError
+from asomforge.organization.contracts import Organization
 from asomforge.runner.contracts import (
     Artifact,
     Attempt,
@@ -16,6 +18,7 @@ from asomforge.runner.contracts import (
     ChatRequest,
     ChatTurn,
     Conversation,
+    Handoff,
     InboxItem,
     Message,
     NodeRun,
@@ -26,35 +29,49 @@ from asomforge.runner.contracts import (
     RuntimeRequest,
 )
 
+ACTIVE_RUN_STATUSES = (
+    "running",
+    "waiting_input",
+    "waiting_review",
+    "waiting_limit",
+    "interrupted",
+)
+ACTIVE_VISIT_STATUSES = ("pending", "running", "waiting_input", "waiting_review")
+TERMINAL_RUN_STATUSES = ("succeeded", "failed", "canceled")
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS runs (
     id TEXT PRIMARY KEY,
-    workflow_id TEXT NOT NULL,
-    workflow_revision INTEGER NOT NULL,
+    organization_id TEXT NOT NULL,
+    organization_revision INTEGER NOT NULL,
+    instance_id TEXT NOT NULL,
+    workspace_id TEXT NOT NULL DEFAULT '',
     title TEXT NOT NULL,
     input TEXT NOT NULL,
     status TEXT NOT NULL,
+    workspace_path TEXT NOT NULL DEFAULT '',
+    workspace_branch TEXT NOT NULL DEFAULT '',
+    workspace_kind TEXT NOT NULL DEFAULT 'worktree',
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT,
     error TEXT,
-    workflow_snapshot TEXT,
-    workspace_id TEXT NOT NULL DEFAULT '',
-    workspace_path TEXT NOT NULL DEFAULT '',
-    workspace_mode TEXT NOT NULL DEFAULT 'worktree',
-    workspace_branch TEXT NOT NULL DEFAULT '',
-    auto_recovered INTEGER NOT NULL DEFAULT 0
+    auto_recovered INTEGER NOT NULL DEFAULT 0,
+    organization_snapshot TEXT,
+    cards_snapshot TEXT NOT NULL DEFAULT '{}',
+    limit_grants TEXT NOT NULL DEFAULT '{}'
 );
 CREATE TABLE IF NOT EXISTS conversations (
     id TEXT PRIMARY KEY,
-    workspace_id TEXT NOT NULL,
-    workflow_id TEXT NOT NULL DEFAULT '',
-    node_id TEXT NOT NULL DEFAULT '',
     kind TEXT NOT NULL DEFAULT 'node',
+    workspace_id TEXT NOT NULL,
+    instance_id TEXT NOT NULL DEFAULT '',
+    node_id TEXT NOT NULL DEFAULT '',
     title TEXT NOT NULL,
     agent_profile_id TEXT NOT NULL DEFAULT '',
     agent_name TEXT NOT NULL DEFAULT '',
     last_run_id TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -98,9 +115,9 @@ CREATE TABLE IF NOT EXISTS node_runs (
     id TEXT PRIMARY KEY,
     run_id TEXT NOT NULL REFERENCES runs(id),
     node_id TEXT NOT NULL,
+    visit_no INTEGER NOT NULL DEFAULT 1,
     conversation_id TEXT NOT NULL DEFAULT '',
     name TEXT NOT NULL,
-    order_index INTEGER NOT NULL DEFAULT 0,
     status TEXT NOT NULL,
     attempt_count INTEGER NOT NULL DEFAULT 0,
     current_attempt_id TEXT REFERENCES attempts(id),
@@ -109,10 +126,25 @@ CREATE TABLE IF NOT EXISTS node_runs (
     review_status TEXT,
     review_feedback TEXT NOT NULL DEFAULT '',
     reviewed_at TEXT,
+    limit_pause TEXT,
     error TEXT,
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT
+);
+CREATE TABLE IF NOT EXISTS handoffs (
+    id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES runs(id),
+    source_node_run_id TEXT NOT NULL REFERENCES node_runs(id),
+    source_node_id TEXT NOT NULL,
+    target_node_id TEXT NOT NULL,
+    summary TEXT NOT NULL,
+    inputs TEXT NOT NULL DEFAULT '[]',
+    artifact_id TEXT NOT NULL DEFAULT '',
+    target_node_run_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS attempts (
     id TEXT PRIMARY KEY,
@@ -166,7 +198,6 @@ CREATE TABLE IF NOT EXISTS artifacts (
     path TEXT NOT NULL,
     size INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
-    contract TEXT,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS run_events (
@@ -177,17 +208,37 @@ CREATE TABLE IF NOT EXISTS run_events (
     payload TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_runs_workflow ON runs(workflow_id);
+CREATE INDEX IF NOT EXISTS idx_runs_instance ON runs(instance_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_runs_workspace ON runs(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_node_runs_run ON node_runs(run_id);
+CREATE INDEX IF NOT EXISTS idx_handoffs_run ON handoffs(run_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_handoffs_source ON handoffs(source_node_run_id, status);
 CREATE INDEX IF NOT EXISTS idx_attempts_node_run ON attempts(node_run_id);
 CREATE INDEX IF NOT EXISTS idx_conversations_workspace ON conversations(workspace_id, updated_at);
+CREATE INDEX IF NOT EXISTS idx_conversations_instance ON conversations(instance_id, node_id);
 CREATE INDEX IF NOT EXISTS idx_chat_turns_conversation ON chat_turns(conversation_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_chat_messages_conversation ON chat_messages(conversation_id, seq);
 CREATE INDEX IF NOT EXISTS idx_chat_requests_conversation ON chat_requests(conversation_id, status);
 CREATE INDEX IF NOT EXISTS idx_messages_run ON messages(run_id, seq);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id);
 CREATE INDEX IF NOT EXISTS idx_events_run ON run_events(run_id, seq);
 CREATE INDEX IF NOT EXISTS idx_requests_node_run ON runtime_requests(node_run_id, status);
 """
+SCHEMA_VERSION = 2
+LEGACY_TABLES = (
+    "run_events",
+    "artifacts",
+    "runtime_requests",
+    "messages",
+    "handoffs",
+    "attempts",
+    "node_runs",
+    "chat_requests",
+    "chat_messages",
+    "chat_turns",
+    "conversations",
+    "runs",
+)
 
 ATTEMPT_FIELDS = (
     "id, node_run_id, attempt_no, platform, session_id, status, config_refs, "
@@ -209,10 +260,9 @@ class RunStore:
         self.path = path.resolve()
         self._lock = asyncio.Lock()
         self._initialized = False
-        self._legacy_thread = False
 
     async def _ensure(self) -> None:
-        """按需创建表结构并补齐旧数据库缺少的列。"""
+        """按需创建当前版本表结构，旧版本运行库整体重建。"""
         async with self._lock:
             if self._initialized:
                 return
@@ -220,78 +270,17 @@ class RunStore:
             async with aiosqlite.connect(self.path) as db:
                 await db.execute("PRAGMA journal_mode=WAL")
                 await db.execute("PRAGMA busy_timeout=5000")
-                await db.executescript(SCHEMA)
-                await self._add_columns(
-                    db,
-                    "runs",
-                    {
-                        "workflow_snapshot": "TEXT",
-                        "workspace_id": "TEXT NOT NULL DEFAULT ''",
-                        "workspace_path": "TEXT NOT NULL DEFAULT ''",
-                        "workspace_mode": "TEXT NOT NULL DEFAULT 'worktree'",
-                        "workspace_branch": "TEXT NOT NULL DEFAULT ''",
-                        "auto_recovered": "INTEGER NOT NULL DEFAULT 0",
-                    },
-                )
-                await self._add_columns(
-                    db,
-                    "conversations",
-                    {"kind": "TEXT NOT NULL DEFAULT 'node'"},
-                )
-                await self._add_columns(
-                    db,
-                    "node_runs",
-                    {
-                        "conversation_id": "TEXT NOT NULL DEFAULT ''",
-                        "review_status": "TEXT",
-                        "review_feedback": "TEXT NOT NULL DEFAULT ''",
-                        "reviewed_at": "TEXT",
-                    },
-                )
-                await self._add_columns(
-                    db,
-                    "messages",
-                    {"conversation_id": "TEXT NOT NULL DEFAULT ''"},
-                )
-                await db.execute(
-                    "CREATE INDEX IF NOT EXISTS idx_messages_conversation "
-                    "ON messages(conversation_id, seq)"
-                )
-                await self._add_columns(
-                    db,
-                    "attempts",
-                    {
-                        "platform": "TEXT NOT NULL DEFAULT ''",
-                        "session_id": "TEXT NOT NULL DEFAULT ''",
-                    },
-                )
-                columns = await self._columns(db, "attempts")
-                self._legacy_thread = "thread_id" in columns
-                if "thread_id" in columns:
-                    await db.execute(
-                        "UPDATE attempts SET session_id = thread_id "
-                        "WHERE session_id = '' AND thread_id IS NOT NULL"
-                    )
+                row = await (await db.execute("PRAGMA user_version")).fetchone()
+                if int(row[0]) != SCHEMA_VERSION:
+                    for table in LEGACY_TABLES:
+                        await db.execute(f"DROP TABLE IF EXISTS {table}")
+                    await db.executescript(SCHEMA)
+                    await db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
                 await db.commit()
             self._initialized = True
 
-    @staticmethod
-    async def _columns(db: aiosqlite.Connection, table: str) -> set[str]:
-        """读取表的列名。"""
-        cursor = await db.execute(f"PRAGMA table_info({table})")
-        return {row[1] for row in await cursor.fetchall()}
-
-    async def _add_columns(
-        self, db: aiosqlite.Connection, table: str, columns: dict[str, str]
-    ) -> None:
-        """为旧数据库补齐缺失的列。"""
-        existing = await self._columns(db, table)
-        for name, definition in columns.items():
-            if name not in existing:
-                await db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {definition}")
-
     async def _connect(self) -> aiosqlite.Connection:
-        """打开连接并启用行字典。"""
+        """打开连接并启用行字典和外键检查。"""
         await self._ensure()
         db = await aiosqlite.connect(self.path)
         db.row_factory = aiosqlite.Row
@@ -301,85 +290,53 @@ class RunStore:
     async def create_run(
         self,
         run: Run,
-        nodes: list[NodeRun],
-        workflow_snapshot: str,
-        conversations: list[Conversation] | None = None,
+        root_visit: NodeRun,
+        organization_snapshot: str,
+        cards_snapshot: str,
     ) -> None:
-        """在事务中创建 Run、新对话线程、节点记录和流程定义快照。"""
+        """创建 Run、起点节点访问和固定组织快照。"""
         db = await self._connect()
         try:
             await db.execute(
-                "INSERT INTO runs (id, workflow_id, workflow_revision, title, input, status, "
-                "created_at, started_at, finished_at, error, workflow_snapshot, workspace_id, "
-                "workspace_path, workspace_mode, workspace_branch) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO runs (id, organization_id, organization_revision, instance_id, "
+                "workspace_id, title, input, status, workspace_path, workspace_branch, "
+                "workspace_kind, created_at, started_at, finished_at, error, auto_recovered, "
+                "organization_snapshot, cards_snapshot, limit_grants) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run.id,
-                    run.workflow_id,
-                    run.workflow_revision,
+                    run.organization_id,
+                    run.organization_revision,
+                    run.instance_id,
+                    run.workspace_id,
                     run.title,
                     run.input,
                     run.status,
+                    run.workspace_path,
+                    run.workspace_branch,
+                    run.workspace_kind,
                     iso(run.created_at),
                     iso(run.started_at),
                     iso(run.finished_at),
                     run.error,
-                    workflow_snapshot,
-                    run.workspace_id,
-                    run.workspace_path,
-                    run.workspace_mode,
-                    run.workspace_branch,
+                    int(run.auto_recovered),
+                    organization_snapshot,
+                    cards_snapshot,
+                    "{}",
                 ),
             )
-            for conversation in conversations or []:
-                await db.execute(
-                    "INSERT INTO conversations (id, workspace_id, workflow_id, node_id, title, "
-                    "agent_profile_id, agent_name, last_run_id, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        conversation.id,
-                        conversation.workspace_id,
-                        conversation.workflow_id,
-                        conversation.node_id,
-                        conversation.title,
-                        conversation.agent_profile_id,
-                        conversation.agent_name,
-                        conversation.last_run_id,
-                        iso(conversation.created_at),
-                        iso(conversation.updated_at),
-                    ),
-                )
-            for node in nodes:
-                await db.execute(
-                    "INSERT INTO node_runs (id, run_id, node_id, conversation_id, name, "
-                    "order_index, status, attempt_count, current_attempt_id, input_artifact_id, "
-                    "output_artifact_id, review_status, review_feedback, reviewed_at, error, "
-                    "created_at, started_at, finished_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        node.id,
-                        node.run_id,
-                        node.node_id,
-                        node.conversation_id,
-                        node.name,
-                        node.order_index,
-                        node.status,
-                        node.attempt_count,
-                        node.current_attempt_id,
-                        node.input_artifact_id,
-                        node.output_artifact_id,
-                        node.review_status,
-                        node.review_feedback,
-                        iso(node.reviewed_at),
-                        node.error,
-                        iso(node.created_at),
-                        iso(node.started_at),
-                        iso(node.finished_at),
-                    ),
-                )
+            await self._insert_node_run(db, root_visit)
             await db.commit()
         finally:
             await db.close()
+
+    @staticmethod
+    def _run_row(row: aiosqlite.Row) -> Run:
+        """把数据库行转换为 Run 记录。"""
+        data = dict(row)
+        for key in ("organization_snapshot", "cards_snapshot", "limit_grants"):
+            data.pop(key, None)
+        return Run.model_validate(data)
 
     async def get_run(self, run_id: str) -> Run:
         """读取 Run。"""
@@ -390,31 +347,77 @@ class RunStore:
             await db.close()
         if row is None:
             raise ConfigurationError("运行不存在", 404)
-        data = dict(row)
-        data.pop("workflow_snapshot", None)
-        return Run.model_validate(data)
+        return self._run_row(row)
 
-    async def get_run_snapshot(self, run_id: str) -> dict | None:
-        """读取 Run 启动时固定的 Workflow 定义。"""
+    async def get_run_snapshot(self, run_id: str) -> Organization | None:
+        """读取 Run 启动时固定的解析后组织定义。"""
         db = await self._connect()
         try:
             row = await (
-                await db.execute("SELECT workflow_snapshot FROM runs WHERE id = ?", (run_id,))
+                await db.execute("SELECT organization_snapshot FROM runs WHERE id = ?", (run_id,))
             ).fetchone()
         finally:
             await db.close()
         if row is None:
             raise ConfigurationError("运行不存在", 404)
-        return json.loads(row[0]) if row[0] else None
+        if not row[0]:
+            return None
+        return Organization.model_validate(json.loads(row[0]))
+
+    async def get_run_cards(self, run_id: str) -> dict[str, AgentCard]:
+        """读取 Run 启动时固定的全部成员名片。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute("SELECT cards_snapshot FROM runs WHERE id = ?", (run_id,))
+            ).fetchone()
+        finally:
+            await db.close()
+        if row is None:
+            raise ConfigurationError("运行不存在", 404)
+        return {key: AgentCard.model_validate(value) for key, value in json.loads(row[0]).items()}
+
+    async def get_limit_grants(self, run_id: str) -> dict:
+        """读取用户为本次 Run 追加的交接上限额度。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute("SELECT limit_grants FROM runs WHERE id = ?", (run_id,))
+            ).fetchone()
+        finally:
+            await db.close()
+        if row is None:
+            raise ConfigurationError("运行不存在", 404)
+        return json.loads(row[0] or "{}")
+
+    async def update_run(self, run_id: str, **fields: Any) -> None:
+        """更新 Run 的允许字段。"""
+        if isinstance(fields.get("limit_grants"), dict):
+            fields["limit_grants"] = json.dumps(fields["limit_grants"], ensure_ascii=False)
+        await self._update(
+            "runs",
+            "id",
+            run_id,
+            fields,
+            {
+                "status",
+                "error",
+                "started_at",
+                "finished_at",
+                "auto_recovered",
+                "limit_grants",
+            },
+        )
 
     async def list_attempts(self, run_id: str) -> list[Attempt]:
-        """按节点顺序读取 Run 的全部执行尝试。"""
+        """按节点访问顺序读取 Run 的全部执行尝试。"""
         db = await self._connect()
         try:
             cursor = await db.execute(
                 f"SELECT {ATTEMPT_COLUMNS} FROM attempts "
                 "JOIN node_runs ON node_runs.id = attempts.node_run_id "
-                "WHERE node_runs.run_id = ? ORDER BY node_runs.order_index, attempts.attempt_no",
+                "WHERE node_runs.run_id = ? "
+                "ORDER BY node_runs.created_at, node_runs.rowid, attempts.attempt_no",
                 (run_id,),
             )
             rows = await cursor.fetchall()
@@ -428,21 +431,23 @@ class RunStore:
         return attempts
 
     async def list_runs(
-        self, workflow_id: str | None = None, workspace_id: str | None = None
+        self, instance_id: str | None = None, workspace_id: str | None = None
     ) -> list[RunSummary]:
-        """按 Workflow 或工作区筛选运行摘要。"""
+        """按组织实例或工作区筛选运行摘要。"""
         db = await self._connect()
         try:
             query = (
-                "SELECT r.id, r.workflow_id, r.workspace_id, r.title, r.status, r.created_at, "
-                "r.finished_at, (SELECT COUNT(*) FROM node_runs nr WHERE nr.run_id = r.id "
-                "AND nr.conversation_id <> '') AS conversation_count FROM runs r"
+                "SELECT r.id, r.organization_id, r.instance_id, r.workspace_id, r.title, "
+                "r.status, r.created_at, r.finished_at, "
+                "(SELECT COUNT(*) FROM node_runs nr WHERE nr.run_id = r.id) AS visit_count, "
+                "(SELECT COUNT(*) FROM handoffs h WHERE h.run_id = r.id "
+                "AND h.status IN ('pending', 'consumed')) AS handoff_count FROM runs r"
             )
             conditions = []
             parameters: list[str] = []
-            if workflow_id:
-                conditions.append("r.workflow_id = ?")
-                parameters.append(workflow_id)
+            if instance_id:
+                conditions.append("r.instance_id = ?")
+                parameters.append(instance_id)
             if workspace_id:
                 conditions.append("r.workspace_id = ?")
                 parameters.append(workspace_id)
@@ -454,66 +459,375 @@ class RunStore:
             await db.close()
         return [RunSummary.model_validate(dict(row)) for row in rows]
 
-    async def list_conversations(
-        self, workspace_id: str | None = None, workflow_id: str | None = None
-    ) -> list[Conversation]:
-        """按工作区或 Workflow 列出对话线程及消息数量。"""
-        db = await self._connect()
-        try:
-            query = (
-                "SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) "
-                "+ (SELECT COUNT(*) FROM chat_messages cm WHERE cm.conversation_id = c.id) "
-                "AS message_count FROM conversations c"
-            )
-            conditions = ["c.kind = 'node'"]
-            parameters: list[str] = []
-            if workspace_id:
-                conditions.append("c.workspace_id = ?")
-                parameters.append(workspace_id)
-            if workflow_id:
-                conditions.append("c.workflow_id = ?")
-                parameters.append(workflow_id)
-            if conditions:
-                query += " WHERE " + " AND ".join(conditions)
-            cursor = await db.execute(query + " ORDER BY c.updated_at DESC", tuple(parameters))
-            rows = await cursor.fetchall()
-        finally:
-            await db.close()
-        return [Conversation.model_validate(dict(row)) for row in rows]
-
-    async def list_inbox(self, workspace_id: str | None = None) -> list[InboxItem]:
-        """汇总待回答、待确认和失败的运行事项。"""
+    async def list_interrupted_runs(self) -> list[Run]:
+        """列出应用停止后中断且尚未自动恢复的 Run。"""
         db = await self._connect()
         try:
             cursor = await db.execute(
-                "SELECT * FROM ("
-                "SELECT 'request:' || rr.id AS id, 'request' AS kind, rr.kind AS request_kind, "
-                "rr.run_id, rr.node_run_id, r.workspace_id, r.workflow_id, r.title AS run_title, "
-                "nr.name AS node_name, rr.prompt, rr.created_at "
-                "FROM runtime_requests rr JOIN runs r ON r.id = rr.run_id "
-                "JOIN node_runs nr ON nr.id = rr.node_run_id WHERE rr.status = 'pending' "
-                "UNION ALL "
-                "SELECT 'review:' || nr.id AS id, 'review' AS kind, NULL AS request_kind, "
-                "nr.run_id, nr.id AS node_run_id, r.workspace_id, r.workflow_id, "
-                "r.title AS run_title, nr.name AS node_name, '节点已完成，等待确认' AS prompt, "
-                "COALESCE(nr.finished_at, nr.started_at, nr.created_at) AS created_at "
-                "FROM node_runs nr JOIN runs r ON r.id = nr.run_id "
-                "WHERE nr.status = 'waiting_review' "
-                "UNION ALL "
-                "SELECT 'failed:' || nr.id AS id, 'failed' AS kind, NULL AS request_kind, "
-                "nr.run_id, nr.id AS node_run_id, r.workspace_id, r.workflow_id, "
-                "r.title AS run_title, nr.name AS node_name, "
-                "COALESCE(nr.error, '节点执行失败') AS prompt, "
-                "COALESCE(nr.finished_at, nr.started_at, nr.created_at) AS created_at "
-                "FROM node_runs nr JOIN runs r ON r.id = nr.run_id "
-                "WHERE nr.status = 'failed'"
-                ") WHERE (? = '' OR workspace_id = ?) ORDER BY created_at DESC",
-                (workspace_id or "", workspace_id or ""),
+                "SELECT * FROM runs WHERE status = 'interrupted' AND auto_recovered = 0 "
+                "ORDER BY created_at"
             )
             rows = await cursor.fetchall()
         finally:
             await db.close()
-        return [InboxItem.model_validate(dict(row)) for row in rows]
+        return [self._run_row(row) for row in rows]
+
+    async def has_active_run(self, instance_id: str) -> bool:
+        """判断组织实例是否存在未结束的 Run。"""
+        db = await self._connect()
+        try:
+            placeholders = ", ".join("?" for _ in ACTIVE_RUN_STATUSES)
+            row = await (
+                await db.execute(
+                    f"SELECT 1 FROM runs WHERE instance_id = ? AND status IN ({placeholders}) "
+                    "LIMIT 1",
+                    (instance_id, *ACTIVE_RUN_STATUSES),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return row is not None
+
+    async def has_runs_in_workspace(self, workspace_id: str) -> bool:
+        """判断工作区是否已有运行记录。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT 1 FROM runs WHERE workspace_id = ? LIMIT 1", (workspace_id,)
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return row is not None
+
+    async def interrupt_unfinished(self) -> None:
+        """应用停止或启动时把没有存活进程的节点和运行标记为中断。"""
+        now = iso(datetime.now(UTC))
+        db = await self._connect()
+        try:
+            await db.execute(
+                "UPDATE attempts SET status = 'interrupted', finished_at = ? "
+                "WHERE status IN ('running', 'waiting_input')",
+                (now,),
+            )
+            await db.execute(
+                "UPDATE node_runs SET status = 'interrupted' "
+                "WHERE status IN ('running', 'waiting_input')"
+            )
+            await db.execute(
+                "UPDATE runs SET status = 'interrupted', error = '应用已停止，可手动恢复' "
+                "WHERE status IN ('running', 'waiting_input') OR (status = 'waiting_review' AND "
+                "EXISTS (SELECT 1 FROM node_runs nr WHERE nr.run_id = runs.id "
+                "AND nr.status = 'interrupted'))"
+            )
+            await db.execute(
+                "UPDATE runtime_requests SET status = 'canceled' WHERE status = 'pending'"
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def _insert_node_run(self, db: aiosqlite.Connection, node: NodeRun) -> None:
+        """在指定连接中插入一条节点访问记录。"""
+        await db.execute(
+            "INSERT INTO node_runs (id, run_id, node_id, visit_no, conversation_id, name, "
+            "status, attempt_count, current_attempt_id, input_artifact_id, output_artifact_id, "
+            "review_status, review_feedback, reviewed_at, limit_pause, error, created_at, "
+            "started_at, finished_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                node.id,
+                node.run_id,
+                node.node_id,
+                node.visit_no,
+                node.conversation_id,
+                node.name,
+                node.status,
+                node.attempt_count,
+                node.current_attempt_id,
+                node.input_artifact_id,
+                node.output_artifact_id,
+                node.review_status,
+                node.review_feedback,
+                iso(node.reviewed_at),
+                json.dumps(node.limit_pause, ensure_ascii=False) if node.limit_pause else None,
+                node.error,
+                iso(node.created_at),
+                iso(node.started_at),
+                iso(node.finished_at),
+            ),
+        )
+
+    async def create_node_run(self, node: NodeRun) -> None:
+        """创建一条新的节点激活访问记录。"""
+        db = await self._connect()
+        try:
+            await self._insert_node_run(db, node)
+            await db.commit()
+        finally:
+            await db.close()
+
+    @staticmethod
+    def _node_run_row(row: aiosqlite.Row) -> NodeRun:
+        """把数据库行转换为节点访问记录。"""
+        data = dict(row)
+        data["limit_pause"] = json.loads(data["limit_pause"]) if data["limit_pause"] else None
+        return NodeRun.model_validate(data)
+
+    async def get_node_runs(self, run_id: str) -> list[NodeRun]:
+        """按激活顺序读取 Run 的全部节点访问。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT * FROM node_runs WHERE run_id = ? ORDER BY created_at, rowid", (run_id,)
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [self._node_run_row(row) for row in rows]
+
+    async def get_node_run(self, node_run_id: str) -> NodeRun:
+        """读取单条节点访问记录。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute("SELECT * FROM node_runs WHERE id = ?", (node_run_id,))
+            ).fetchone()
+        finally:
+            await db.close()
+        if row is None:
+            raise ConfigurationError("节点运行不存在", 404)
+        return self._node_run_row(row)
+
+    async def update_node_run(self, node_run_id: str, **fields: Any) -> None:
+        """更新节点访问的允许字段。"""
+        if isinstance(fields.get("limit_pause"), dict):
+            fields["limit_pause"] = json.dumps(fields["limit_pause"], ensure_ascii=False)
+        await self._update(
+            "node_runs",
+            "id",
+            node_run_id,
+            fields,
+            {
+                "status",
+                "attempt_count",
+                "current_attempt_id",
+                "conversation_id",
+                "input_artifact_id",
+                "output_artifact_id",
+                "review_status",
+                "review_feedback",
+                "reviewed_at",
+                "limit_pause",
+                "error",
+                "started_at",
+                "finished_at",
+            },
+        )
+
+    async def active_visit_for_node(self, run_id: str, node_id: str) -> NodeRun | None:
+        """返回节点在当前 Run 中仍占用会话的活动访问。"""
+        db = await self._connect()
+        try:
+            placeholders = ", ".join("?" for _ in ACTIVE_VISIT_STATUSES)
+            row = await (
+                await db.execute(
+                    f"SELECT * FROM node_runs WHERE run_id = ? AND node_id = ? "
+                    f"AND status IN ({placeholders}) ORDER BY visit_no DESC LIMIT 1",
+                    (run_id, node_id, *ACTIVE_VISIT_STATUSES),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return self._node_run_row(row) if row else None
+
+    async def next_visit_no(self, run_id: str, node_id: str) -> int:
+        """返回节点在 Run 中下一次激活的访问序号。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT COALESCE(MAX(visit_no), 0) + 1 FROM node_runs "
+                    "WHERE run_id = ? AND node_id = ?",
+                    (run_id, node_id),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return int(row[0])
+
+    async def count_visits(self, run_id: str) -> int:
+        """统计 Run 已创建的节点激活总数。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute("SELECT COUNT(*) FROM node_runs WHERE run_id = ?", (run_id,))
+            ).fetchone()
+        finally:
+            await db.close()
+        return int(row[0])
+
+    async def save_proposed_handoff(self, handoff: Handoff) -> Handoff:
+        """保存本轮提出的交接，同一目标重复提出时覆盖上一条。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT id, created_at FROM handoffs WHERE source_node_run_id = ? "
+                    "AND target_node_id = ? AND status = 'proposed' LIMIT 1",
+                    (handoff.source_node_run_id, handoff.target_node_id),
+                )
+            ).fetchone()
+            if row is not None:
+                await db.execute(
+                    "UPDATE handoffs SET summary = ?, inputs = ?, updated_at = ? "
+                    "WHERE id = ? AND status = 'proposed'",
+                    (
+                        handoff.summary,
+                        json.dumps(handoff.inputs, ensure_ascii=False),
+                        iso(handoff.updated_at),
+                        row["id"],
+                    ),
+                )
+                await db.commit()
+                return handoff.model_copy(update={"id": row["id"]})
+            await db.execute(
+                "INSERT INTO handoffs (id, run_id, source_node_run_id, source_node_id, "
+                "target_node_id, summary, inputs, artifact_id, target_node_run_id, status, "
+                "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', '', 'proposed', ?, ?)",
+                (
+                    handoff.id,
+                    handoff.run_id,
+                    handoff.source_node_run_id,
+                    handoff.source_node_id,
+                    handoff.target_node_id,
+                    handoff.summary,
+                    json.dumps(handoff.inputs, ensure_ascii=False),
+                    iso(handoff.created_at),
+                    iso(handoff.updated_at),
+                ),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+        return handoff
+
+    @staticmethod
+    def _handoff_row(row: aiosqlite.Row) -> Handoff:
+        """把数据库行转换为交接记录。"""
+        data = dict(row)
+        data["inputs"] = json.loads(data["inputs"] or "[]")
+        return Handoff.model_validate(data)
+
+    async def list_handoffs(self, run_id: str) -> list[Handoff]:
+        """按提出顺序读取 Run 的全部交接。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT * FROM handoffs WHERE run_id = ? ORDER BY created_at, rowid", (run_id,)
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [self._handoff_row(row) for row in rows]
+
+    async def list_proposed_handoffs(self, node_run_id: str) -> list[Handoff]:
+        """读取节点访问当前仍待验收的交接。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT * FROM handoffs WHERE source_node_run_id = ? AND status = 'proposed' "
+                "ORDER BY created_at, rowid",
+                (node_run_id,),
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [self._handoff_row(row) for row in rows]
+
+    async def list_pending_handoffs(self, run_id: str) -> list[Handoff]:
+        """按顺序读取等待目标节点会话空闲的已激活交接。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT * FROM handoffs WHERE run_id = ? AND status = 'pending' "
+                "ORDER BY created_at, rowid",
+                (run_id,),
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [self._handoff_row(row) for row in rows]
+
+    async def handoff_for_visit(self, node_run_id: str) -> Handoff | None:
+        """读取消费到指定节点访问的交接。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT * FROM handoffs WHERE target_node_run_id = ? AND status = 'consumed' "
+                    "ORDER BY created_at, rowid LIMIT 1",
+                    (node_run_id,),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return self._handoff_row(row) if row else None
+
+    async def update_handoff(self, handoff_id: str, **fields: Any) -> None:
+        """更新交接的允许字段。"""
+        if isinstance(fields.get("inputs"), list):
+            fields["inputs"] = json.dumps(fields["inputs"], ensure_ascii=False)
+        await self._update(
+            "handoffs",
+            "id",
+            handoff_id,
+            fields,
+            {"summary", "inputs", "artifact_id", "target_node_run_id", "status", "updated_at"},
+        )
+
+    async def clear_proposed_handoffs(self, node_run_id: str) -> None:
+        """丢弃节点访问尚未生效的交接建议。"""
+        db = await self._connect()
+        try:
+            await db.execute(
+                "DELETE FROM handoffs WHERE source_node_run_id = ? AND status = 'proposed'",
+                (node_run_id,),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def cancel_open_handoffs(self, run_id: str) -> None:
+        """取消 Run 中尚未生效或尚未消费的交接。"""
+        db = await self._connect()
+        try:
+            await db.execute(
+                "UPDATE handoffs SET status = 'canceled', updated_at = ? "
+                "WHERE run_id = ? AND status IN ('proposed', 'pending')",
+                (iso(datetime.now(UTC)), run_id),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def count_edge_handoffs(
+        self, run_id: str, source_node_id: str, target_node_id: str
+    ) -> int:
+        """统计 Run 中某条边上已生效的交接数量。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT COUNT(*) FROM handoffs WHERE run_id = ? AND source_node_id = ? "
+                    "AND target_node_id = ? AND status IN ('pending', 'consumed')",
+                    (run_id, source_node_id, target_node_id),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return int(row[0])
 
     async def get_conversation(self, conversation_id: str) -> Conversation:
         """读取单个对话线程及消息数量。"""
@@ -535,15 +849,108 @@ class RunStore:
             raise ConfigurationError("对话线程不存在", 404)
         return Conversation.model_validate(dict(row))
 
+    async def create_conversation(self, conversation: Conversation) -> None:
+        """保存一个节点线程或独立聊天线程。"""
+        db = await self._connect()
+        try:
+            await db.execute(
+                "INSERT INTO conversations (id, kind, workspace_id, instance_id, node_id, "
+                "title, agent_profile_id, agent_name, last_run_id, session_id, created_at, "
+                "updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    conversation.id,
+                    conversation.kind,
+                    conversation.workspace_id,
+                    conversation.instance_id,
+                    conversation.node_id,
+                    conversation.title,
+                    conversation.agent_profile_id,
+                    conversation.agent_name,
+                    conversation.last_run_id,
+                    conversation.session_id,
+                    iso(conversation.created_at),
+                    iso(conversation.updated_at),
+                ),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def get_node_conversation(self, instance_id: str, node_id: str) -> Conversation | None:
+        """读取组织实例中某个成员节点的持久线程。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) "
+                    "AS message_count FROM conversations c WHERE c.kind = 'node' "
+                    "AND c.instance_id = ? AND c.node_id = ? LIMIT 1",
+                    (instance_id, node_id),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return Conversation.model_validate(dict(row)) if row else None
+
+    async def update_conversation(self, conversation_id: str, **fields: Any) -> None:
+        """更新对话线程的会话 ID、最近运行或显示字段。"""
+        await self._update(
+            "conversations",
+            "id",
+            conversation_id,
+            fields,
+            {"session_id", "last_run_id", "agent_profile_id", "agent_name", "title", "updated_at"},
+        )
+
+    async def cleanup_instance_conversations(self, instance_id: str) -> None:
+        """删除组织实例的成员线程及其运行消息。"""
+        db = await self._connect()
+        try:
+            await db.execute(
+                "DELETE FROM messages WHERE conversation_id IN "
+                "(SELECT id FROM conversations WHERE instance_id = ? AND kind = 'node')",
+                (instance_id,),
+            )
+            await db.execute(
+                "DELETE FROM conversations WHERE instance_id = ? AND kind = 'node'",
+                (instance_id,),
+            )
+            await db.commit()
+        finally:
+            await db.close()
+
+    async def list_conversations(
+        self, workspace_id: str | None = None, instance_id: str | None = None
+    ) -> list[Conversation]:
+        """按工作区或组织实例列出成员节点线程。"""
+        db = await self._connect()
+        try:
+            query = (
+                "SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) "
+                "AS message_count FROM conversations c WHERE c.kind = 'node'"
+            )
+            parameters: list[str] = []
+            if workspace_id:
+                query += " AND c.workspace_id = ?"
+                parameters.append(workspace_id)
+            if instance_id:
+                query += " AND c.instance_id = ?"
+                parameters.append(instance_id)
+            cursor = await db.execute(query + " ORDER BY c.updated_at DESC", tuple(parameters))
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [Conversation.model_validate(dict(row)) for row in rows]
+
     async def list_run_conversations(self, run_id: str) -> list[Conversation]:
-        """读取 Run 中节点使用的对话线程。"""
+        """读取 Run 中节点访问使用的成员线程。"""
         db = await self._connect()
         try:
             cursor = await db.execute(
                 "SELECT c.*, (SELECT COUNT(*) FROM messages m WHERE m.conversation_id = c.id) "
                 "AS message_count FROM conversations c "
-                "JOIN node_runs nr ON nr.conversation_id = c.id "
-                "WHERE nr.run_id = ? GROUP BY c.id ORDER BY MIN(nr.order_index)",
+                "WHERE c.id IN (SELECT conversation_id FROM node_runs WHERE run_id = ?) "
+                "ORDER BY c.title",
                 (run_id,),
             )
             rows = await cursor.fetchall()
@@ -552,11 +959,11 @@ class RunStore:
         return [Conversation.model_validate(dict(row)) for row in rows]
 
     async def list_conversation_messages(self, conversation_id: str) -> list[Message]:
-        """按序号读取对话线程的全部消息。"""
+        """按发生顺序读取成员线程的全部消息。"""
         db = await self._connect()
         try:
             cursor = await db.execute(
-                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, seq",
+                "SELECT * FROM messages WHERE conversation_id = ? ORDER BY created_at, rowid",
                 (conversation_id,),
             )
             rows = await cursor.fetchall()
@@ -565,7 +972,7 @@ class RunStore:
         return [self._message_row(row) for row in rows]
 
     async def touch_conversation(self, conversation_id: str, run_id: str) -> None:
-        """更新对话线程的最后运行时间和消息时间。"""
+        """更新成员线程的最后运行时间和消息时间。"""
         if not conversation_id:
             return
         db = await self._connect()
@@ -578,14 +985,57 @@ class RunStore:
         finally:
             await db.close()
 
+    async def list_inbox(self, workspace_id: str | None = None) -> list[InboxItem]:
+        """汇总待回答、待确认、达到交接上限和失败的运行事项。"""
+        db = await self._connect()
+        try:
+            cursor = await db.execute(
+                "SELECT * FROM ("
+                "SELECT 'request:' || rr.id AS id, 'request' AS kind, rr.kind AS request_kind, "
+                "rr.run_id, rr.node_run_id, r.workspace_id, r.instance_id, r.title AS run_title, "
+                "nr.name AS node_name, rr.prompt, rr.created_at "
+                "FROM runtime_requests rr JOIN runs r ON r.id = rr.run_id "
+                "JOIN node_runs nr ON nr.id = rr.node_run_id WHERE rr.status = 'pending' "
+                "UNION ALL "
+                "SELECT 'review:' || nr.id AS id, 'review' AS kind, NULL AS request_kind, "
+                "nr.run_id, nr.id AS node_run_id, r.workspace_id, r.instance_id, "
+                "r.title AS run_title, nr.name AS node_name, '节点已完成，等待确认' AS prompt, "
+                "COALESCE(nr.finished_at, nr.started_at, nr.created_at) AS created_at "
+                "FROM node_runs nr JOIN runs r ON r.id = nr.run_id "
+                "WHERE nr.status = 'waiting_review' AND nr.limit_pause IS NULL "
+                "UNION ALL "
+                "SELECT 'limit:' || nr.id AS id, 'limit' AS kind, NULL AS request_kind, "
+                "nr.run_id, nr.id AS node_run_id, r.workspace_id, r.instance_id, "
+                "r.title AS run_title, nr.name AS node_name, "
+                "COALESCE(json_extract(nr.limit_pause, '$.message'), "
+                "'已达到交接上限，等待确认继续') AS prompt, "
+                "COALESCE(nr.reviewed_at, nr.finished_at, nr.created_at) AS created_at "
+                "FROM node_runs nr JOIN runs r ON r.id = nr.run_id "
+                "WHERE nr.status = 'waiting_review' AND nr.limit_pause IS NOT NULL "
+                "UNION ALL "
+                "SELECT 'failed:' || nr.id AS id, 'failed' AS kind, NULL AS request_kind, "
+                "nr.run_id, nr.id AS node_run_id, r.workspace_id, r.instance_id, "
+                "r.title AS run_title, nr.name AS node_name, "
+                "COALESCE(nr.error, '节点执行失败') AS prompt, "
+                "COALESCE(nr.finished_at, nr.started_at, nr.created_at) AS created_at "
+                "FROM node_runs nr JOIN runs r ON r.id = nr.run_id "
+                "WHERE nr.status = 'failed'"
+                ") WHERE (? = '' OR workspace_id = ?) ORDER BY created_at DESC",
+                (workspace_id or "", workspace_id or ""),
+            )
+            rows = await cursor.fetchall()
+        finally:
+            await db.close()
+        return [InboxItem.model_validate(dict(row)) for row in rows]
+
     async def create_chat_conversation(self, conversation: Conversation) -> None:
         """保存一个独立聊天线程。"""
         db = await self._connect()
         try:
             await db.execute(
-                "INSERT INTO conversations (id, workspace_id, workflow_id, node_id, kind, "
-                "title, agent_profile_id, agent_name, last_run_id, created_at, updated_at) "
-                "VALUES (?, ?, '', '', 'chat', ?, ?, ?, '', ?, ?)",
+                "INSERT INTO conversations (id, kind, workspace_id, instance_id, node_id, "
+                "title, agent_profile_id, agent_name, last_run_id, session_id, created_at, "
+                "updated_at) VALUES (?, 'chat', ?, '', '', ?, ?, ?, '', '', ?, ?)",
                 (
                     conversation.id,
                     conversation.workspace_id,
@@ -907,98 +1357,26 @@ class RunStore:
         finally:
             await db.close()
 
-    async def update_run(self, run_id: str, **fields: Any) -> None:
-        """更新 Run 的允许字段。"""
-        await self._update(
-            "runs",
-            "id",
-            run_id,
-            fields,
-            {
-                "status",
-                "error",
-                "started_at",
-                "finished_at",
-                "workspace_id",
-                "workspace_path",
-                "workspace_mode",
-                "workspace_branch",
-                "auto_recovered",
-            },
-        )
-
-    async def get_node_runs(self, run_id: str) -> list[NodeRun]:
-        """读取 Run 的全部节点运行。"""
-        db = await self._connect()
-        try:
-            cursor = await db.execute(
-                "SELECT * FROM node_runs WHERE run_id = ? ORDER BY order_index, id", (run_id,)
-            )
-            rows = await cursor.fetchall()
-        finally:
-            await db.close()
-        return [NodeRun.model_validate(dict(row)) for row in rows]
-
-    async def get_node_run(self, node_run_id: str) -> NodeRun:
-        """读取单个节点运行。"""
-        db = await self._connect()
-        try:
-            row = await (
-                await db.execute("SELECT * FROM node_runs WHERE id = ?", (node_run_id,))
-            ).fetchone()
-        finally:
-            await db.close()
-        if row is None:
-            raise ConfigurationError("节点运行不存在", 404)
-        return NodeRun.model_validate(dict(row))
-
-    async def update_node_run(self, node_run_id: str, **fields: Any) -> None:
-        """更新节点运行的允许字段。"""
-        await self._update(
-            "node_runs",
-            "id",
-            node_run_id,
-            fields,
-            {
-                "status",
-                "attempt_count",
-                "current_attempt_id",
-                "conversation_id",
-                "input_artifact_id",
-                "output_artifact_id",
-                "review_status",
-                "review_feedback",
-                "reviewed_at",
-                "error",
-                "started_at",
-                "finished_at",
-            },
-        )
-
     async def create_attempt(self, attempt: Attempt) -> None:
         """创建一次执行尝试。"""
         db = await self._connect()
         try:
-            fields = ATTEMPT_FIELDS
-            values: tuple = (
-                attempt.id,
-                attempt.node_run_id,
-                attempt.attempt_no,
-                attempt.platform,
-                attempt.session_id,
-                attempt.status,
-                json.dumps(attempt.config_refs, ensure_ascii=False),
-                attempt.message_count,
-                iso(attempt.started_at),
-                iso(attempt.finished_at),
-                attempt.error,
+            await db.execute(
+                f"INSERT INTO attempts ({ATTEMPT_FIELDS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    attempt.id,
+                    attempt.node_run_id,
+                    attempt.attempt_no,
+                    attempt.platform,
+                    attempt.session_id,
+                    attempt.status,
+                    json.dumps(attempt.config_refs, ensure_ascii=False),
+                    attempt.message_count,
+                    iso(attempt.started_at),
+                    iso(attempt.finished_at),
+                    attempt.error,
+                ),
             )
-            if self._legacy_thread:
-                # 旧库的 thread_id 列仍然非空，用原生会话 ID 同步填充。
-                fields += ", thread_id"
-                values += (attempt.session_id,)
-            placeholders = ", ".join("?" for _ in values)
-            await db.execute(f"INSERT INTO attempts ({fields}) VALUES ({placeholders})", values)
             await db.commit()
         finally:
             await db.close()
@@ -1190,6 +1568,21 @@ class RunStore:
             await db.close()
         return self._request_row(row) if row else None
 
+    async def has_pending_requests(self, run_id: str) -> bool:
+        """判断 Run 是否仍有未回答的运行时请求。"""
+        db = await self._connect()
+        try:
+            row = await (
+                await db.execute(
+                    "SELECT 1 FROM runtime_requests WHERE run_id = ? "
+                    "AND status = 'pending' LIMIT 1",
+                    (run_id,),
+                )
+            ).fetchone()
+        finally:
+            await db.close()
+        return row is not None
+
     async def answer_request(self, record_id: str, answer: dict) -> RuntimeRequest:
         """按记录主键标记请求已回答并返回更新记录。"""
         db = await self._connect()
@@ -1234,30 +1627,6 @@ class RunStore:
         finally:
             await db.close()
 
-    async def interrupt_unfinished(self) -> None:
-        """应用启动时把没有存活进程的运行标记为中断。"""
-        db = await self._connect()
-        try:
-            await db.execute(
-                "UPDATE runs SET status = 'interrupted', error = '应用已停止，可手动恢复' "
-                "WHERE status IN ('running', 'waiting_input')"
-            )
-            await db.execute(
-                "UPDATE node_runs SET status = 'interrupted' "
-                "WHERE status IN ('running', 'waiting_input')"
-            )
-            await db.execute(
-                "UPDATE attempts SET status = 'interrupted', finished_at = ? "
-                "WHERE status IN ('running', 'waiting_input')",
-                (iso(datetime.now(UTC)),),
-            )
-            await db.execute(
-                "UPDATE runtime_requests SET status = 'canceled' WHERE status = 'pending'"
-            )
-            await db.commit()
-        finally:
-            await db.close()
-
     async def interrupt_chat_turns(self) -> None:
         """应用启动或停止时把没有存活进程的聊天回合标记为中断。"""
         db = await self._connect()
@@ -1279,7 +1648,8 @@ class RunStore:
         db = await self._connect()
         try:
             await db.execute(
-                "INSERT INTO artifacts VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO artifacts (id, run_id, node_run_id, attempt_id, format, path, size, "
+                "sha256, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     artifact.id,
                     artifact.run_id,
@@ -1289,9 +1659,6 @@ class RunStore:
                     artifact.path,
                     artifact.size,
                     artifact.sha256,
-                    json.dumps(artifact.contract, ensure_ascii=False)
-                    if artifact.contract
-                    else None,
                     iso(artifact.created_at),
                 ),
             )
@@ -1309,12 +1676,7 @@ class RunStore:
             rows = await cursor.fetchall()
         finally:
             await db.close()
-        artifacts = []
-        for row in rows:
-            data = dict(row)
-            data["contract"] = json.loads(data["contract"]) if data["contract"] else None
-            artifacts.append(Artifact.model_validate(data))
-        return artifacts
+        return [Artifact.model_validate(dict(row)) for row in rows]
 
     async def get_artifact(self, run_id: str, artifact_id: str) -> Artifact:
         """读取单个产物索引。"""
@@ -1330,9 +1692,7 @@ class RunStore:
             await db.close()
         if row is None:
             raise ConfigurationError("产物不存在", 404)
-        data = dict(row)
-        data["contract"] = json.loads(data["contract"]) if data["contract"] else None
-        return Artifact.model_validate(data)
+        return Artifact.model_validate(dict(row))
 
     async def add_event(
         self, run_id: str, node_run_id: str | None, event_type: str, payload: dict
@@ -1380,53 +1740,6 @@ class RunStore:
             data["payload"] = json.loads(data["payload"])
             events.append(RunEvent.model_validate(data))
         return events
-
-    async def has_active_runs(self, workflow_id: str) -> bool:
-        """判断 Workflow 是否存在执行中、等待回答或待确认的 Run。"""
-        db = await self._connect()
-        try:
-            row = await (
-                await db.execute(
-                    "SELECT 1 FROM runs WHERE workflow_id = ? AND status IN "
-                    "('running', 'waiting_input', 'waiting_review') LIMIT 1",
-                    (workflow_id,),
-                )
-            ).fetchone()
-        finally:
-            await db.close()
-        return row is not None
-
-    async def list_interrupted_runs(self) -> list[Run]:
-        """列出应用停止后中断且尚未自动恢复的 Run。"""
-        db = await self._connect()
-        try:
-            cursor = await db.execute(
-                "SELECT * FROM runs WHERE status = 'interrupted' AND auto_recovered = 0 "
-                "ORDER BY created_at"
-            )
-            rows = await cursor.fetchall()
-        finally:
-            await db.close()
-        runs = []
-        for row in rows:
-            data = dict(row)
-            data.pop("workflow_snapshot", None)
-            runs.append(Run.model_validate(data))
-        return runs
-
-    async def has_runs_in_workspace(self, workspace_id: str) -> bool:
-        """判断工作区是否已有运行记录。"""
-        db = await self._connect()
-        try:
-            row = await (
-                await db.execute(
-                    "SELECT 1 FROM runs WHERE workspace_id = ? LIMIT 1",
-                    (workspace_id,),
-                )
-            ).fetchone()
-        finally:
-            await db.close()
-        return row is not None
 
     async def _update(
         self, table: str, key: str, value: str, fields: dict[str, Any], allowed: set[str]

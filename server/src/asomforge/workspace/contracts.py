@@ -7,7 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DEFAULT_WORKSPACE_ID = "default"
 WorkspaceKind = Literal["scratch", "project"]
-WorkspaceMode = Literal["worktree", "shared"]
 
 
 class WorkspaceContract(BaseModel):
@@ -24,7 +23,6 @@ class Workspace(WorkspaceContract):
     name: Annotated[str, Field(min_length=1, max_length=120)]
     kind: WorkspaceKind = "project"
     root_path: str
-    mode: WorkspaceMode = "worktree"
     revision: Annotated[int, Field(ge=1)] = 1
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
@@ -35,7 +33,6 @@ class WorkspaceDraft(WorkspaceContract):
 
     name: Annotated[str, Field(min_length=1, max_length=120)]
     root_path: str
-    mode: WorkspaceMode = "worktree"
     revision: int | None = None
 
     @model_validator(mode="after")

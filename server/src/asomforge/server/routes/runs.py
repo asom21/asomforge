@@ -1,4 +1,4 @@
-# 提供 Run 启动、详情、事件、回答、恢复、取消和重试接口。
+# 提供 Run 启动、详情、事件、回答、验收、恢复、取消和重试接口。
 # @author tianjun
 import asyncio
 
@@ -20,31 +20,31 @@ from asomforge.runner.contracts import (
 from asomforge.runner.engine import RunEngine
 from asomforge.runner.store import RunStore
 
-TERMINAL = {"succeeded", "failed", "interrupted", "canceled"}
+TERMINAL = {"succeeded", "failed", "canceled"}
 
 
 def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
     """创建 Run 路由。"""
     router = APIRouter(prefix="/api", tags=["runs"])
 
-    @router.post("/workflows/{workflow_id}/runs", response_model=Run, status_code=201)
-    async def start_run(workflow_id: str, request: RunCreate):
-        """启动一次 Workflow 运行。"""
-        return await engine.start_run(workflow_id, request)
+    @router.post("/instances/{instance_id}/runs", response_model=Run, status_code=201)
+    async def start_run(instance_id: str, request: RunCreate):
+        """在组织实例上启动一次普通运行。"""
+        return await engine.start_run(instance_id, request)
 
     @router.get("/runs", response_model=list[RunSummary])
-    async def list_runs(workflow_id: str | None = None, workspace_id: str | None = None):
-        """按 Workflow 或工作区列出运行摘要。"""
-        return await store.list_runs(workflow_id, workspace_id)
+    async def list_runs(instance_id: str | None = None, workspace_id: str | None = None):
+        """按组织实例或工作区列出运行摘要。"""
+        return await store.list_runs(instance_id, workspace_id)
 
     @router.get("/conversations", response_model=list[Conversation])
-    async def list_conversations(workspace_id: str | None = None, workflow_id: str | None = None):
-        """按工作区或 Workflow 列出节点对话线程。"""
-        return await store.list_conversations(workspace_id, workflow_id)
+    async def list_conversations(workspace_id: str | None = None, instance_id: str | None = None):
+        """按工作区或组织实例列出成员节点线程。"""
+        return await store.list_conversations(workspace_id, instance_id)
 
     @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
     async def conversation_detail(conversation_id: str):
-        """读取节点对话线程及其全部消息。"""
+        """只读读取成员节点线程及其持久消息。"""
         conversation = await store.get_conversation(conversation_id)
         if conversation.kind != "node":
             raise ConfigurationError("对话线程不存在", 404)
@@ -68,9 +68,14 @@ def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
         """通过待确认节点，或带反馈让同一节点继续修改。"""
         await engine.review(run_id, node_run_id, request)
 
+    @router.post("/runs/{run_id}/nodes/{node_run_id}/limit", status_code=204)
+    async def resolve_limit(run_id: str, node_run_id: str):
+        """确认继续执行，增加达到上限的交接额度。"""
+        await engine.resolve_limit(run_id, node_run_id)
+
     @router.post("/runs/{run_id}/resume", status_code=204)
     async def resume(run_id: str):
-        """用原生会话 ID 恢复已中断的运行。"""
+        """用原生会话恢复已中断的运行。"""
         await engine.resume(run_id)
 
     @router.post("/runs/{run_id}/cancel", status_code=204)
@@ -87,10 +92,7 @@ def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
     async def artifact_content(run_id: str, artifact_id: str):
         """读取产物正文。"""
         artifact = await store.get_artifact(run_id, artifact_id)
-        return PlainTextResponse(
-            engine.artifacts.read(artifact.path),
-            media_type="application/json" if artifact.format == "json" else "text/markdown",
-        )
+        return PlainTextResponse(engine.artifacts.read(artifact.path), media_type="text/markdown")
 
     @router.get("/runs/{run_id}/events")
     async def run_events(run_id: str, request: Request):

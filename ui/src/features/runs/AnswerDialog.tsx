@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { CircleAlert, History, Send, ShieldQuestion, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
-import { runsApi, type RunDetail } from '../../api/workflows';
+import { runsApi, type RunDetail } from '../../api/runs';
 import { Modal } from '../../components/Modal';
 import { MessageBubble } from './MessageBubble';
 

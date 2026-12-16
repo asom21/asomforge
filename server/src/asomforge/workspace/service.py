@@ -1,4 +1,4 @@
-# 维护默认工作区和项目工作区，并为 Run 解析执行目录。
+# 维护默认工作区和项目工作区登记。
 # @author tianjun
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,7 +9,6 @@ from asomforge.workspace.contracts import (
     DEFAULT_WORKSPACE_ID,
     Workspace,
     WorkspaceDraft,
-    WorkspaceMode,
 )
 from asomforge.workspace.repository import WorkspaceRepository
 
@@ -42,7 +41,6 @@ class WorkspaceService:
                 name="默认工作区",
                 kind="scratch",
                 root_path=str(root),
-                mode="shared",
                 created_at=now,
                 updated_at=now,
             )
@@ -70,14 +68,13 @@ class WorkspaceService:
             name=draft.name.strip(),
             kind="project",
             root_path=str(root_path),
-            mode=draft.mode,
             created_at=now,
             updated_at=now,
         )
         return self.repository.save(workspace)
 
     def update(self, workspace_id: str, draft: WorkspaceDraft) -> Workspace:
-        """校验 revision 后更新工作区名称、目录和隔离方式。"""
+        """校验 revision 后更新工作区名称和目录。"""
         current = self.get(workspace_id)
         if current.id == DEFAULT_WORKSPACE_ID:
             raise ConfigurationError("默认工作区不能修改", 409)
@@ -91,7 +88,6 @@ class WorkspaceService:
             update={
                 "name": draft.name.strip(),
                 "root_path": str(root_path),
-                "mode": draft.mode,
                 "revision": current.revision + 1,
                 "updated_at": datetime.now(UTC),
             }
@@ -103,45 +99,6 @@ class WorkspaceService:
         if workspace_id == DEFAULT_WORKSPACE_ID:
             raise ConfigurationError("默认工作区不能删除", 409)
         self.repository.delete(workspace_id)
-
-    def ensure_legacy(self, root_path: str, mode: WorkspaceMode) -> Workspace | None:
-        """把旧 Workflow 上绑定的目录登记成项目工作区。"""
-        if not root_path.strip():
-            return None
-        try:
-            path = Path(root_path).expanduser().resolve()
-        except OSError:
-            return None
-        if not path.is_dir():
-            return None
-        existing = self.repository.find_by_root_path(str(path))
-        if existing is not None:
-            return existing
-        now = datetime.now(UTC)
-        workspace = Workspace(
-            id=str(uuid4()),
-            name=path.name or "项目工作区",
-            kind="project",
-            root_path=str(path),
-            mode=mode,
-            created_at=now,
-            updated_at=now,
-        )
-        return self.repository.save(workspace)
-
-    def resolve_for_run(
-        self,
-        workspace_id: str | None,
-        legacy_path: str = "",
-        legacy_mode: WorkspaceMode = "worktree",
-    ) -> Workspace:
-        """为一次 Run 选择工作区，显式选择优先于旧流程绑定。"""
-        if workspace_id:
-            return self.get(workspace_id)
-        migrated = self.ensure_legacy(legacy_path, legacy_mode)
-        if migrated is not None:
-            return migrated
-        return self.get(DEFAULT_WORKSPACE_ID)
 
     def _normalize_path(self, raw_path: str) -> Path:
         """展开用户目录并确认目录存在且为绝对路径。"""

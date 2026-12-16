@@ -69,7 +69,7 @@ def test_chat_blocks_agent_and_workspace_deletion(tmp_path):
     project.mkdir()
     workspace = client.post(
         "/api/workspaces",
-        json={"name": "项目", "root_path": str(project), "mode": "shared"},
+        json={"name": "项目", "root_path": str(project)},
     ).json()
     agent = create_agent(client)
     chat = client.post(

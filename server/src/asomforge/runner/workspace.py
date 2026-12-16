@@ -1,4 +1,4 @@
-# 为每次 Run 准备共享目录或 git worktree 工作区。
+# 为组织实例创建、检查和移除稳定的 git worktree 工作目录。
 # @author tianjun
 import asyncio
 import shutil
@@ -9,12 +9,12 @@ from asomforge.configuration.errors import ConfigurationError
 
 
 @dataclass
-class Workspace:
-    """一次 Run 使用的目录、分支和模式。"""
+class InstanceWorkspace:
+    """组织实例长期使用的目录、分支和隔离方式。"""
 
     path: Path
-    mode: str
-    branch: str = ""
+    branch: str
+    kind: str
     is_git: bool = False
 
 
@@ -22,7 +22,7 @@ def _git() -> str:
     """查找 git 可执行文件，缺失时返回明确错误。"""
     executable = shutil.which("git")
     if not executable:
-        raise ConfigurationError("未找到 git，无法创建隔离工作区；请安装 git 或改用共享目录")
+        raise ConfigurationError("未找到 git，无法创建组织工作树")
     return executable
 
 
@@ -51,27 +51,41 @@ async def is_git_repository(path: Path) -> bool:
         return False
 
 
-async def prepare_workspace(
-    root: Path,
-    run_id: str,
-    project_path: str,
-    mode: str,
-) -> Workspace:
-    """按共享或 worktree 模式准备 Run 工作区。"""
-    project = Path(project_path).expanduser()
-    if not project.is_absolute():
-        project = root / project
-    project = project.resolve()
+async def prepare_instance_workspace(
+    root: Path, instance_id: str, project_path: str
+) -> InstanceWorkspace:
+    """为组织实例创建一次稳定的 worktree，非 git 目录退回共享目录。"""
+    project = Path(project_path).expanduser().resolve()
     if not project.is_dir():
         raise ConfigurationError(f"工作区目录不存在：{project}")
-    is_git = await is_git_repository(project)
-    if mode != "worktree" or not is_git:
-        return Workspace(path=project, mode="shared", is_git=is_git)
-    target = (root / "workspaces" / run_id).resolve()
+    if not await is_git_repository(project):
+        return InstanceWorkspace(path=project, branch="", kind="shared", is_git=False)
+    target = (root / "workspaces" / "instances" / instance_id).resolve()
     if target.is_dir():
         branch = await _git_output(target, "rev-parse", "--abbrev-ref", "HEAD")
-        return Workspace(path=target, mode="worktree", branch=branch, is_git=True)
+        return InstanceWorkspace(path=target, branch=branch, kind="worktree", is_git=True)
     target.parent.mkdir(parents=True, exist_ok=True)
-    branch = f"asomforge/run-{run_id[:8]}"
+    branch = f"asomforge/org-{instance_id[:8]}"
     await _git_output(project, "worktree", "add", "-b", branch, str(target), "HEAD")
-    return Workspace(path=target, mode="worktree", branch=branch, is_git=True)
+    return InstanceWorkspace(path=target, branch=branch, kind="worktree", is_git=True)
+
+
+async def worktree_is_dirty(path: Path) -> bool:
+    """判断 git 工作树是否存在未提交修改。"""
+    if not path.is_dir():
+        return False
+    try:
+        output = await _git_output(path, "status", "--porcelain")
+    except ConfigurationError:
+        return False
+    return bool(output.strip())
+
+
+async def remove_instance_workspace(project_path: str, path: Path) -> None:
+    """移除组织实例的 worktree，保留其分支。"""
+    project = Path(project_path).expanduser().resolve()
+    if not path.is_dir() or path.resolve() == project.resolve():
+        return
+    if not await is_git_repository(project):
+        return
+    await _git_output(project, "worktree", "remove", "--force", str(path))

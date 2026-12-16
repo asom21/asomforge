@@ -1,4 +1,4 @@
-# 定义可复用 Agent 配置及其创建、编辑请求契约。
+# 定义可复用 Agent 配置、自动名片及其创建、编辑请求契约。
 # @author tianjun
 from datetime import UTC, datetime
 from typing import Annotated, Literal, Self
@@ -15,6 +15,17 @@ class AgentContract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class AgentCard(AgentContract):
+    """从 Agent 配置自动生成的交接名片，供上游判断是否以及交给谁。"""
+
+    role: str = ""
+    summary: str = ""
+    capabilities: list[str] = Field(default_factory=list)
+    needs: list[str] = Field(default_factory=list)
+    outputs: list[str] = Field(default_factory=list)
+    handoff_hint: str = ""
+
+
 class AgentProfile(AgentContract):
     """可被流程节点和对话引用的 Agent 角色配置。"""
 
@@ -28,6 +39,7 @@ class AgentProfile(AgentContract):
     skill_ids: list[str] = Field(default_factory=list)
     permission_mode: PermissionMode = "approval"
     allow_questions: bool = True
+    card: AgentCard = Field(default_factory=AgentCard)
     revision: Annotated[int, Field(ge=1)] = 1
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))

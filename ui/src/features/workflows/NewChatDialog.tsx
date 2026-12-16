@@ -69,7 +69,7 @@ export function NewChatDialog({
                 </option>
               ))}
             </select>
-            {!agents.length && <small>还没有 Agent 配置，请先在左侧「Agent 配置」中创建。</small>}
+            {!agents.length && <small>还没有 Agent 配置，请先在配置中心或组织页创建角色。</small>}
           </label>
           <label className="wf-field">
             <span>对话标题（可选）</span>
@@ -90,7 +90,7 @@ export function NewChatDialog({
           )}
         </div>
         <footer className="dialog-footer">
-          <span className="muted">对话与 Workflow 运行是两种独立记录</span>
+          <span className="muted">独立对话不归属 Run，与组织实例运行互不影响</span>
           <div>
             <button type="button" onClick={onClose} disabled={busy}>
               取消

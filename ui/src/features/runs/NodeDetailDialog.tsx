@@ -1,14 +1,15 @@
-// 以弹窗查看单个节点的对话、产物和尝试记录。
+// 以弹窗查看单个节点访问的对话、产物、尝试、交接与验收操作。
 import { useEffect, useState } from 'react';
-import { Check, CircleAlert, FileText, PencilLine, X } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, FileText, PencilLine, RotateCcw, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import {
   runsApi,
   type Artifact,
   type Attempt,
+  type Handoff,
   type RunDetail,
   type RunMessage,
-} from '../../api/workflows';
+} from '../../api/runs';
 import { Modal } from '../../components/Modal';
 import { MessageBubble } from './MessageBubble';
 import { statusLabel } from './status';
@@ -28,6 +29,7 @@ export function NodeDetailDialog({
   onReviewed: () => Promise<void> | void;
   onClose: () => void;
 }) {
+  const [selectedId, setSelectedId] = useState(nodeRunId);
   const [tab, setTab] = useState<Tab>(initialTab);
   const [preview, setPreview] = useState<{ id: string; content: string } | null>(null);
   const [error, setError] = useState('');
@@ -38,6 +40,7 @@ export function NodeDetailDialog({
   const [threadLoading, setThreadLoading] = useState(false);
 
   useEffect(() => {
+    setSelectedId(nodeRunId);
     setTab(initialTab);
     setPreview(null);
     setError('');
@@ -47,12 +50,17 @@ export function NodeDetailDialog({
     setThreadLoading(false);
   }, [nodeRunId, initialTab]);
 
-  const node = detail.nodes.find((item) => item.id === nodeRunId);
-  if (!node) return null;
+  const anchor = detail.nodes.find((item) => item.id === nodeRunId);
+  const node = detail.nodes.find((item) => item.id === selectedId) ?? anchor;
+  if (!node || !anchor) return null;
+  const visits = detail.nodes.filter((item) => item.node_id === anchor.node_id);
   const nodeId = node.id;
+  const nodeName = (id: string) =>
+    detail.organization?.nodes.find((entry) => entry.id === id)?.name ?? id;
   const messages = detail.messages.filter((item) => item.node_run_id === node.id);
   const attempts = (detail.attempts ?? []).filter((item) => item.node_run_id === node.id);
   const artifacts = detail.artifacts.filter((item) => item.node_run_id === node.id);
+  const handoffs = (detail.handoffs ?? []).filter((item) => item.source_node_run_id === node.id);
   const conversation = (detail.conversations ?? []).find(
     (item) => item.id === node.conversation_id,
   );
@@ -105,6 +113,34 @@ export function NodeDetailDialog({
     }
   }
 
+  async function resolveLimit() {
+    setReviewing(true);
+    setReviewError('');
+    try {
+      await runsApi.resolveLimit(detail.run.id, nodeId);
+      await onReviewed();
+    } catch (reason) {
+      setReviewError(errorMessage(reason));
+    } finally {
+      setReviewing(false);
+    }
+  }
+
+  async function retry() {
+    setReviewing(true);
+    setReviewError('');
+    try {
+      await runsApi.retry(detail.run.id, nodeId);
+      await onReviewed();
+    } catch (reason) {
+      setReviewError(errorMessage(reason));
+    } finally {
+      setReviewing(false);
+    }
+  }
+
+  const limitPause = node.limit_pause as { message?: string } | null | undefined;
+
   return (
     <Modal
       onClose={onClose}
@@ -113,23 +149,83 @@ export function NodeDetailDialog({
     >
       <header className="dialog-header">
         <div>
-          <p className="muted">节点对话 / {node.name}</p>
+          <p className="muted">
+            节点访问 #{node.visit_no} / {node.name}
+          </p>
           <h2>{node.name}</h2>
         </div>
         <div className="dialog-head-actions">
+          {visits.length > 1 && (
+            <select
+              className="visit-select"
+              aria-label="选择节点访问"
+              value={selectedId}
+              onChange={(event) => {
+                setSelectedId(event.target.value);
+                setThreadMessages(null);
+              }}
+            >
+              {visits.map((visit) => (
+                <option key={visit.id} value={visit.id}>
+                  第 {visit.visit_no} 次 · {statusLabel(visit.status)}
+                </option>
+              ))}
+            </select>
+          )}
           <span className={`status-pill ${node.status}`}>{statusLabel(node.status)}</span>
           <button type="button" className="icon-button" aria-label="关闭" onClick={onClose}>
             <X size={19} />
           </button>
         </div>
       </header>
-      {node.status === 'waiting_review' && (
+      {node.status === 'waiting_review' && limitPause && (
+        <section className="review-panel limit" aria-label="交接上限确认">
+          <div className="review-heading">
+            <CircleAlert size={18} />
+            <div>
+              <strong>已达到交接上限</strong>
+              <small>{limitPause.message || '确认后可继续生效交接。'}</small>
+            </div>
+          </div>
+          {reviewError && (
+            <div className="error-box" role="alert">
+              {reviewError}
+            </div>
+          )}
+          <div className="review-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={reviewing}
+              onClick={() => void resolveLimit()}
+            >
+              <Check size={15} />
+              确认继续
+            </button>
+            <button
+              type="button"
+              disabled={reviewing || !feedback.trim()}
+              onClick={() => void decide('changes')}
+            >
+              <PencilLine size={15} />
+              要求修改
+            </button>
+          </div>
+          <textarea
+            value={feedback}
+            onChange={(event) => setFeedback(event.target.value)}
+            placeholder="如需让节点重做，可填写修改意见"
+            rows={2}
+          />
+        </section>
+      )}
+      {node.status === 'waiting_review' && !limitPause && (
         <section className="review-panel" aria-label="节点待确认">
           <div className="review-heading">
             <CircleAlert size={18} />
             <div>
-              <strong>节点已完成，等待你的确认</strong>
-              <small>通过后进入下一节点；也可以继续讨论并要求修改。</small>
+              <strong>本轮已完成，等待你的验收</strong>
+              <small>通过后交接才生效；要求修改会丢弃本次交接建议并在同一会话重做。</small>
             </div>
           </div>
           <textarea
@@ -151,7 +247,7 @@ export function NodeDetailDialog({
               onClick={() => void decide('approve')}
             >
               <Check size={15} />
-              通过并继续
+              通过并生效交接
             </button>
             <button
               type="button"
@@ -160,6 +256,33 @@ export function NodeDetailDialog({
             >
               <PencilLine size={15} />
               要求修改
+            </button>
+          </div>
+        </section>
+      )}
+      {node.status === 'failed' && (
+        <section className="review-panel retry" aria-label="失败重试">
+          <div className="review-heading">
+            <CircleAlert size={18} />
+            <div>
+              <strong>节点执行失败</strong>
+              <small>{node.error || '节点执行失败'}</small>
+            </div>
+          </div>
+          {reviewError && (
+            <div className="error-box" role="alert">
+              {reviewError}
+            </div>
+          )}
+          <div className="review-actions">
+            <button
+              type="button"
+              className="primary"
+              disabled={reviewing}
+              onClick={() => void retry()}
+            >
+              <RotateCcw size={15} />
+              重试节点
             </button>
           </div>
         </section>
@@ -192,11 +315,26 @@ export function NodeDetailDialog({
         )}
         {tab === 'conversation' && (
           <>
-            {conversation && conversation.message_count > messages.length && (
+            {!!handoffs.length && (
+              <div className="visit-handoffs">
+                {handoffs.map((item: Handoff) => (
+                  <div key={item.id} className={`visit-handoff ${item.status}`}>
+                    <ArrowRight size={13} />
+                    <span>
+                      交接给 <strong>{nodeName(item.target_node_id)}</strong>：{item.summary}
+                    </span>
+                    <em>{statusLabel(item.status)}</em>
+                  </div>
+                ))}
+              </div>
+            )}
+            {conversation && (
               <div className="thread-banner">
-                <span>持久对话线程 · 共 {conversation.message_count} 条消息，包含历史运行</span>
+                <span>
+                  持久成员线程 · 共 {conversation.message_count} 条消息（包含历史运行），只读
+                </span>
                 <button type="button" onClick={() => void toggleThread()} disabled={threadLoading}>
-                  {threadLoading ? '读取中…' : threadMessages ? '只看本次' : '查看全部'}
+                  {threadLoading ? '读取中…' : threadMessages ? '只看本次访问' : '查看完整持久线程'}
                 </button>
               </div>
             )}
@@ -221,11 +359,11 @@ export function NodeDetailDialog({
                 onClick={() => void openArtifact(artifact)}
               >
                 <FileText size={15} />
-                <span>{artifact.format === 'json' ? 'JSON 产物' : '文本产物'}</span>
+                <span>文本产物</span>
                 <small>{artifact.size} B</small>
               </button>
             ))}
-            {!artifacts.length && <p className="muted">这个节点还没有正式产物。</p>}
+            {!artifacts.length && <p className="muted">这个节点访问还没有正式产物。</p>}
             {preview && <pre className="artifact-preview inset-preview">{preview.content}</pre>}
           </section>
         )}
@@ -234,16 +372,12 @@ export function NodeDetailDialog({
             {attempts.map((attempt) => (
               <AttemptRow key={attempt.id} attempt={attempt} />
             ))}
-            {!attempts.length && <p className="muted">这个节点还没有执行尝试。</p>}
+            {!attempts.length && <p className="muted">这个节点访问还没有执行尝试。</p>}
           </section>
         )}
       </div>
       <footer className="dialog-footer">
-        <span className="muted">
-          {node.status === 'waiting_review'
-            ? '确认后进入下一节点；要求修改会保留旧尝试'
-            : '运行记录只读，重试会保留旧尝试'}
-        </span>
+        <span className="muted">节点访问结束并验收通过后交接才生效；重试保留旧尝试</span>
         <div>
           <button type="button" onClick={onClose}>
             关闭
@@ -255,7 +389,7 @@ export function NodeDetailDialog({
 }
 
 function Conversation({ messages, attempts }: { messages: RunMessage[]; attempts: Attempt[] }) {
-  if (!messages.length) return <p className="muted">这个节点还没有消息。</p>;
+  if (!messages.length) return <p className="muted">这个节点访问还没有消息。</p>;
   if (!attempts.length) {
     return (
       <div className="message-list">

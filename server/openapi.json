@@ -559,7 +559,7 @@
           "agents"
         ],
         "summary": "Delete Agent",
-        "description": "删除没有被流程模板或对话引用的 Agent 配置。",
+        "description": "删除没有被组织模板或独立对话引用的 Agent 配置。",
         "operationId": "delete_agent_api_agents__agent_id__delete",
         "parameters": [
           {
@@ -995,7 +995,7 @@
           "workspaces"
         ],
         "summary": "Delete Workspace",
-        "description": "删除没有运行记录和对话的项目工作区。",
+        "description": "删除没有组织实例、运行记录和对话的项目工作区。",
         "operationId": "delete_workspace_api_workspaces__workspace_id__delete",
         "parameters": [
           {
@@ -1025,14 +1025,14 @@
         }
       }
     },
-    "/api/workflows": {
+    "/api/organizations": {
       "get": {
         "tags": [
-          "workflows"
+          "organizations"
         ],
-        "summary": "List Workflows",
-        "description": "列出全部 Workflow。",
-        "operationId": "list_workflows_api_workflows_get",
+        "summary": "List Organizations",
+        "description": "列出全部组织模板。",
+        "operationId": "list_organizations_api_organizations_get",
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1040,10 +1040,10 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/Workflow"
+                    "$ref": "#/components/schemas/Organization"
                   },
                   "type": "array",
-                  "title": "Response List Workflows Api Workflows Get"
+                  "title": "Response List Organizations Api Organizations Get"
                 }
               }
             }
@@ -1052,16 +1052,16 @@
       },
       "post": {
         "tags": [
-          "workflows"
+          "organizations"
         ],
-        "summary": "Create Workflow",
-        "description": "创建并保存新的 Workflow。",
-        "operationId": "create_workflow_api_workflows_post",
+        "summary": "Create Organization",
+        "description": "创建并保存新的组织模板。",
+        "operationId": "create_organization_api_organizations_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkflowDraft"
+                "$ref": "#/components/schemas/OrganizationDraft"
               }
             }
           },
@@ -1073,7 +1073,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Workflow"
+                  "$ref": "#/components/schemas/Organization"
                 }
               }
             }
@@ -1091,22 +1091,22 @@
         }
       }
     },
-    "/api/workflows/{workflow_id}": {
+    "/api/organizations/{organization_id}": {
       "get": {
         "tags": [
-          "workflows"
+          "organizations"
         ],
-        "summary": "Get Workflow",
-        "description": "读取单个 Workflow。",
-        "operationId": "get_workflow_api_workflows__workflow_id__get",
+        "summary": "Get Organization",
+        "description": "读取单个组织模板。",
+        "operationId": "get_organization_api_organizations__organization_id__get",
         "parameters": [
           {
-            "name": "workflow_id",
+            "name": "organization_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Workflow Id"
+              "title": "Organization Id"
             }
           }
         ],
@@ -1116,7 +1116,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Workflow"
+                  "$ref": "#/components/schemas/Organization"
                 }
               }
             }
@@ -1135,19 +1135,19 @@
       },
       "put": {
         "tags": [
-          "workflows"
+          "organizations"
         ],
-        "summary": "Update Workflow",
-        "description": "校验 revision 后保存 Workflow，活动运行期间拒绝修改。",
-        "operationId": "update_workflow_api_workflows__workflow_id__put",
+        "summary": "Update Organization",
+        "description": "校验 revision 后保存组织模板。",
+        "operationId": "update_organization_api_organizations__organization_id__put",
         "parameters": [
           {
-            "name": "workflow_id",
+            "name": "organization_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Workflow Id"
+              "title": "Organization Id"
             }
           }
         ],
@@ -1156,7 +1156,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/WorkflowDraft"
+                "$ref": "#/components/schemas/OrganizationDraft"
               }
             }
           }
@@ -1167,7 +1167,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Workflow"
+                  "$ref": "#/components/schemas/Organization"
                 }
               }
             }
@@ -1186,19 +1186,19 @@
       },
       "delete": {
         "tags": [
-          "workflows"
+          "organizations"
         ],
-        "summary": "Delete Workflow",
-        "description": "删除没有活动 Run 和定时触发的 Workflow。",
-        "operationId": "delete_workflow_api_workflows__workflow_id__delete",
+        "summary": "Delete Organization",
+        "description": "删除没有被组织实例引用的组织模板。",
+        "operationId": "delete_organization_api_organizations__organization_id__delete",
         "parameters": [
           {
-            "name": "workflow_id",
+            "name": "organization_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Workflow Id"
+              "title": "Organization Id"
             }
           }
         ],
@@ -1219,22 +1219,29 @@
         }
       }
     },
-    "/api/workflows/{workflow_id}/runs": {
+    "/api/instances": {
       "get": {
         "tags": [
-          "workflows"
+          "instances"
         ],
-        "summary": "List Workflow Runs",
-        "description": "列出某个 Workflow 的运行摘要。",
-        "operationId": "list_workflow_runs_api_workflows__workflow_id__runs_get",
+        "summary": "List Instances",
+        "description": "按工作区列出组织实例。",
+        "operationId": "list_instances_api_instances_get",
         "parameters": [
           {
-            "name": "workflow_id",
-            "in": "path",
-            "required": true,
+            "name": "workspace_id",
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": "string",
-              "title": "Workflow Id"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Workspace Id"
             }
           }
         ],
@@ -1246,9 +1253,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/RunSummary"
+                    "$ref": "#/components/schemas/OrganizationInstance"
                   },
-                  "title": "Response List Workflow Runs Api Workflows  Workflow Id  Runs Get"
+                  "title": "Response List Instances Api Instances Get"
                 }
               }
             }
@@ -1267,19 +1274,201 @@
       },
       "post": {
         "tags": [
-          "runs"
+          "instances"
         ],
-        "summary": "Start Run",
-        "description": "启动一次 Workflow 运行。",
-        "operationId": "start_run_api_workflows__workflow_id__runs_post",
+        "summary": "Create Instance",
+        "description": "在工作区安装组织模板并创建固定工作树。",
+        "operationId": "create_instance_api_instances_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceDraft"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInstance"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{instance_id}": {
+      "get": {
+        "tags": [
+          "instances"
+        ],
+        "summary": "Get Instance",
+        "description": "读取单个组织实例。",
+        "operationId": "get_instance_api_instances__instance_id__get",
         "parameters": [
           {
-            "name": "workflow_id",
+            "name": "instance_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Workflow Id"
+              "title": "Instance Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInstance"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "instances"
+        ],
+        "summary": "Delete Instance",
+        "description": "删除空闲的组织实例，必要时确认丢弃工作树修改。",
+        "operationId": "delete_instance_api_instances__instance_id__delete",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instance Id"
+            }
+          },
+          {
+            "name": "force",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Force"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{instance_id}/upgrade": {
+      "post": {
+        "tags": [
+          "instances"
+        ],
+        "summary": "Upgrade Instance",
+        "description": "在实例空闲时显式升级到指定的组织版本。",
+        "operationId": "upgrade_instance_api_instances__instance_id__upgrade_post",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instance Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceUpgrade"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationInstance"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/instances/{instance_id}/runs": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Start Run",
+        "description": "在组织实例上启动一次普通运行。",
+        "operationId": "start_run_api_instances__instance_id__runs_post",
+        "parameters": [
+          {
+            "name": "instance_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Instance Id"
             }
           }
         ],
@@ -1323,11 +1512,11 @@
           "runs"
         ],
         "summary": "List Runs",
-        "description": "按 Workflow 或工作区列出运行摘要。",
+        "description": "按组织实例或工作区列出运行摘要。",
         "operationId": "list_runs_api_runs_get",
         "parameters": [
           {
-            "name": "workflow_id",
+            "name": "instance_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -1339,7 +1528,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Workflow Id"
+              "title": "Instance Id"
             }
           },
           {
@@ -1393,7 +1582,7 @@
           "runs"
         ],
         "summary": "List Conversations",
-        "description": "按工作区或 Workflow 列出节点对话线程。",
+        "description": "按工作区或组织实例列出成员节点线程。",
         "operationId": "list_conversations_api_conversations_get",
         "parameters": [
           {
@@ -1413,7 +1602,7 @@
             }
           },
           {
-            "name": "workflow_id",
+            "name": "instance_id",
             "in": "query",
             "required": false,
             "schema": {
@@ -1425,7 +1614,7 @@
                   "type": "null"
                 }
               ],
-              "title": "Workflow Id"
+              "title": "Instance Id"
             }
           }
         ],
@@ -1463,7 +1652,7 @@
           "runs"
         ],
         "summary": "Conversation Detail",
-        "description": "读取节点对话线程及其全部消息。",
+        "description": "只读读取成员节点线程及其持久消息。",
         "operationId": "conversation_detail_api_conversations__conversation_id__get",
         "parameters": [
           {
@@ -1651,13 +1840,58 @@
         }
       }
     },
+    "/api/runs/{run_id}/nodes/{node_run_id}/limit": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Resolve Limit",
+        "description": "确认继续执行，增加达到上限的交接额度。",
+        "operationId": "resolve_limit_api_runs__run_id__nodes__node_run_id__limit_post",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Run Id"
+            }
+          },
+          {
+            "name": "node_run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Node Run Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/runs/{run_id}/resume": {
       "post": {
         "tags": [
           "runs"
         ],
         "summary": "Resume",
-        "description": "用原生会话 ID 恢复已中断的运行。",
+        "description": "用原生会话恢复已中断的运行。",
         "operationId": "resume_api_runs__run_id__resume_post",
         "parameters": [
           {
@@ -2226,14 +2460,14 @@
         }
       }
     },
-    "/api/triggers": {
+    "/api/schedules": {
       "get": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
-        "summary": "List Triggers",
-        "description": "按工作区列出定时触发。",
-        "operationId": "list_triggers_api_triggers_get",
+        "summary": "List Schedules",
+        "description": "按工作区列出定时任务。",
+        "operationId": "list_schedules_api_schedules_get",
         "parameters": [
           {
             "name": "workspace_id",
@@ -2260,9 +2494,9 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Trigger"
+                    "$ref": "#/components/schemas/ScheduledTask"
                   },
-                  "title": "Response List Triggers Api Triggers Get"
+                  "title": "Response List Schedules Api Schedules Get"
                 }
               }
             }
@@ -2281,17 +2515,17 @@
       },
       "post": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
-        "summary": "Create Trigger",
-        "description": "创建定时触发。",
-        "operationId": "create_trigger_api_triggers_post",
+        "summary": "Create Schedule",
+        "description": "创建绑定组织实例的定时任务。",
+        "operationId": "create_schedule_api_schedules_post",
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TriggerDraft"
+                "$ref": "#/components/schemas/ScheduledTaskDraft"
               }
             }
           }
@@ -2302,7 +2536,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Trigger"
+                  "$ref": "#/components/schemas/ScheduledTask"
                 }
               }
             }
@@ -2320,22 +2554,22 @@
         }
       }
     },
-    "/api/triggers/{trigger_id}": {
+    "/api/schedules/{task_id}": {
       "get": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
-        "summary": "Get Trigger",
-        "description": "读取单个定时触发。",
-        "operationId": "get_trigger_api_triggers__trigger_id__get",
+        "summary": "Get Schedule",
+        "description": "读取单个定时任务。",
+        "operationId": "get_schedule_api_schedules__task_id__get",
         "parameters": [
           {
-            "name": "trigger_id",
+            "name": "task_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Trigger Id"
+              "title": "Task Id"
             }
           }
         ],
@@ -2345,7 +2579,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Trigger"
+                  "$ref": "#/components/schemas/ScheduledTask"
                 }
               }
             }
@@ -2364,19 +2598,19 @@
       },
       "put": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
-        "summary": "Update Trigger",
-        "description": "校验 revision 后更新定时触发。",
-        "operationId": "update_trigger_api_triggers__trigger_id__put",
+        "summary": "Update Schedule",
+        "description": "校验 revision 后更新定时任务。",
+        "operationId": "update_schedule_api_schedules__task_id__put",
         "parameters": [
           {
-            "name": "trigger_id",
+            "name": "task_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Trigger Id"
+              "title": "Task Id"
             }
           }
         ],
@@ -2385,7 +2619,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TriggerDraft"
+                "$ref": "#/components/schemas/ScheduledTaskDraft"
               }
             }
           }
@@ -2396,7 +2630,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Trigger"
+                  "$ref": "#/components/schemas/ScheduledTask"
                 }
               }
             }
@@ -2415,19 +2649,19 @@
       },
       "delete": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
-        "summary": "Delete Trigger",
-        "description": "删除定时触发。",
-        "operationId": "delete_trigger_api_triggers__trigger_id__delete",
+        "summary": "Delete Schedule",
+        "description": "删除定时任务。",
+        "operationId": "delete_schedule_api_schedules__task_id__delete",
         "parameters": [
           {
-            "name": "trigger_id",
+            "name": "task_id",
             "in": "path",
             "required": true,
             "schema": {
               "type": "string",
-              "title": "Trigger Id"
+              "title": "Task Id"
             }
           }
         ],
@@ -2448,14 +2682,14 @@
         }
       }
     },
-    "/api/triggers/hooks/{token}": {
+    "/api/schedules/hooks/{token}": {
       "post": {
         "tags": [
-          "triggers"
+          "schedules"
         ],
         "summary": "Fire Webhook",
-        "description": "按触发配置立即启动一次普通 Run，供本机脚本调用。",
-        "operationId": "fire_webhook_api_triggers_hooks__token__post",
+        "description": "按定时任务配置立即启动一次普通 Run，实例忙碌时拒绝。",
+        "operationId": "fire_webhook_api_schedules_hooks__token__post",
         "parameters": [
           {
             "name": "token",
@@ -2494,6 +2728,50 @@
   },
   "components": {
     "schemas": {
+      "AgentCard": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "title": "Role",
+            "default": ""
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "default": ""
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "needs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Needs"
+          },
+          "outputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Outputs"
+          },
+          "handoff_hint": {
+            "type": "string",
+            "title": "Handoff Hint",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AgentCard",
+        "description": "从 Agent 配置自动生成的交接名片，供上游判断是否以及交给谁。"
+      },
       "AgentNode": {
         "properties": {
           "id": {
@@ -2518,7 +2796,7 @@
               "codex"
             ],
             "title": "Platform",
-            "default": "codex"
+            "default": "claude_code"
           },
           "prompt": {
             "type": "string",
@@ -2562,6 +2840,26 @@
           },
           "position": {
             "$ref": "#/components/schemas/NodePosition"
+          },
+          "width": {
+            "type": "number",
+            "maximum": 720.0,
+            "minimum": 160.0,
+            "title": "Width",
+            "default": 238
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 520.0,
+                "minimum": 96.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
           }
         },
         "additionalProperties": false,
@@ -2571,7 +2869,7 @@
           "name"
         ],
         "title": "AgentNode",
-        "description": "画布中的一个 Agent 节点，可引用 Agent 配置或内联配置。"
+        "description": "组织中的一个 Agent 成员节点，引用 Agent 配置或内联配置。"
       },
       "AgentProfile": {
         "properties": {
@@ -2635,6 +2933,9 @@
             "type": "boolean",
             "title": "Allow Questions",
             "default": true
+          },
+          "card": {
+            "$ref": "#/components/schemas/AgentCard"
           },
           "revision": {
             "type": "integer",
@@ -2801,11 +3102,9 @@
           },
           "format": {
             "type": "string",
-            "enum": [
-              "text",
-              "json"
-            ],
-            "title": "Format"
+            "const": "text",
+            "title": "Format",
+            "default": "text"
           },
           "path": {
             "type": "string",
@@ -2818,18 +3117,6 @@
           "sha256": {
             "type": "string",
             "title": "Sha256"
-          },
-          "contract": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contract"
           },
           "created_at": {
             "type": "string",
@@ -2844,13 +3131,12 @@
           "run_id",
           "node_run_id",
           "attempt_id",
-          "format",
           "path",
           "size",
           "sha256"
         ],
         "title": "Artifact",
-        "description": "节点正式提交的产物索引。"
+        "description": "节点正式提交的自由文本产物索引。"
       },
       "Attempt": {
         "properties": {
@@ -2936,7 +3222,7 @@
           "status"
         ],
         "title": "Attempt",
-        "description": "节点的一次实际执行尝试。"
+        "description": "节点访问中的一次实际执行尝试。"
       },
       "Catalog": {
         "properties": {
@@ -3330,9 +3616,9 @@
             "type": "string",
             "title": "Workspace Id"
           },
-          "workflow_id": {
+          "instance_id": {
             "type": "string",
-            "title": "Workflow Id",
+            "title": "Instance Id",
             "default": ""
           },
           "node_id": {
@@ -3357,6 +3643,11 @@
           "last_run_id": {
             "type": "string",
             "title": "Last Run Id",
+            "default": ""
+          },
+          "session_id": {
+            "type": "string",
+            "title": "Session Id",
             "default": ""
           },
           "status": {
@@ -3474,19 +3765,6 @@
           "target": {
             "type": "string",
             "title": "Target"
-          },
-          "contract": {
-            "$ref": "#/components/schemas/HandoffContract"
-          },
-          "condition": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/EdgeCondition"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "additionalProperties": false,
@@ -3497,31 +3775,7 @@
           "target"
         ],
         "title": "Edge",
-        "description": "节点之间的依赖、可选条件与产物交接。"
-      },
-      "EdgeCondition": {
-        "properties": {
-          "field": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Field"
-          },
-          "equals": {
-            "type": "string",
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Equals"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "field",
-          "equals"
-        ],
-        "title": "EdgeCondition",
-        "description": "按上游 JSON 产物字段决定这条边是否激活。"
+        "description": "成员之间单向的交接关系；允许成环，不做条件或格式限制。"
       },
       "EnabledChange": {
         "properties": {
@@ -3557,34 +3811,83 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
-      "HandoffContract": {
+      "Handoff": {
         "properties": {
-          "format": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "run_id": {
+            "type": "string",
+            "title": "Run Id"
+          },
+          "source_node_run_id": {
+            "type": "string",
+            "title": "Source Node Run Id"
+          },
+          "source_node_id": {
+            "type": "string",
+            "title": "Source Node Id"
+          },
+          "target_node_id": {
+            "type": "string",
+            "title": "Target Node Id"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs"
+          },
+          "artifact_id": {
+            "type": "string",
+            "title": "Artifact Id",
+            "default": ""
+          },
+          "target_node_run_id": {
+            "type": "string",
+            "title": "Target Node Run Id",
+            "default": ""
+          },
+          "status": {
             "type": "string",
             "enum": [
-              "text",
-              "json"
+              "proposed",
+              "pending",
+              "consumed",
+              "canceled"
             ],
-            "title": "Format",
-            "default": "text"
+            "title": "Status"
           },
-          "json_schema": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Json Schema"
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "HandoffContract",
-        "description": "定义一条边上的产物格式与可选结构校验。"
+        "required": [
+          "id",
+          "run_id",
+          "source_node_run_id",
+          "source_node_id",
+          "target_node_id",
+          "summary",
+          "status"
+        ],
+        "title": "Handoff",
+        "description": "源节点访问向某个下游节点提出的一次交接。"
       },
       "ImportOutcome": {
         "properties": {
@@ -3740,6 +4043,7 @@
             "enum": [
               "request",
               "review",
+              "limit",
               "failed"
             ],
             "title": "Kind"
@@ -3777,9 +4081,9 @@
             "title": "Workspace Name",
             "default": ""
           },
-          "workflow_id": {
+          "instance_id": {
             "type": "string",
-            "title": "Workflow Id",
+            "title": "Instance Id",
             "default": ""
           },
           "run_title": {
@@ -3814,6 +4118,49 @@
         ],
         "title": "InboxItem",
         "description": "需要用户处理的一条运行事项。"
+      },
+      "InstanceDraft": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "organization_id",
+          "workspace_id"
+        ],
+        "title": "InstanceDraft",
+        "description": "把组织模板安装到工作区时提交的草稿。"
+      },
+      "InstanceUpgrade": {
+        "properties": {
+          "organization_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Organization Revision"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "organization_revision"
+        ],
+        "title": "InstanceUpgrade",
+        "description": "把组织实例显式升级到组织模板的新版本。"
       },
       "Message": {
         "properties": {
@@ -3945,6 +4292,11 @@
             "type": "string",
             "title": "Node Id"
           },
+          "visit_no": {
+            "type": "integer",
+            "title": "Visit No",
+            "default": 1
+          },
           "conversation_id": {
             "type": "string",
             "title": "Conversation Id",
@@ -3954,24 +4306,18 @@
             "type": "string",
             "title": "Name"
           },
-          "order_index": {
-            "type": "integer",
-            "title": "Order Index",
-            "default": 0
-          },
           "status": {
             "type": "string",
             "enum": [
               "pending",
-              "ready",
               "running",
               "waiting_input",
               "waiting_review",
-              "interrupted",
+              "handed_off",
               "succeeded",
-              "skipped",
               "failed",
-              "canceled"
+              "canceled",
+              "interrupted"
             ],
             "title": "Status"
           },
@@ -4046,6 +4392,18 @@
             ],
             "title": "Reviewed At"
           },
+          "limit_pause": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit Pause"
+          },
           "error": {
             "anyOf": [
               {
@@ -4097,7 +4455,213 @@
           "status"
         ],
         "title": "NodeRun",
-        "description": "某个节点在一次 Run 中的执行记录。"
+        "description": "某个节点在一次 Run 中的一次激活访问记录。"
+      },
+      "Organization": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "default": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "nodes"
+        ],
+        "title": "Organization",
+        "description": "保存到本机的全局组织模板，包含成员节点及协作关系图。"
+      },
+      "OrganizationDraft": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          },
+          "nodes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentNode"
+            },
+            "type": "array",
+            "title": "Nodes"
+          },
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/Edge"
+            },
+            "type": "array",
+            "title": "Edges"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "nodes"
+        ],
+        "title": "OrganizationDraft",
+        "description": "创建或更新全局组织模板时提交的草稿。"
+      },
+      "OrganizationInstance": {
+        "properties": {
+          "schema_version": {
+            "type": "integer",
+            "const": 1,
+            "title": "Schema Version",
+            "default": 1
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "organization_id": {
+            "type": "string",
+            "title": "Organization Id"
+          },
+          "organization_revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Organization Revision"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id"
+          },
+          "worktree_path": {
+            "type": "string",
+            "title": "Worktree Path",
+            "default": ""
+          },
+          "worktree_branch": {
+            "type": "string",
+            "title": "Worktree Branch",
+            "default": ""
+          },
+          "worktree_kind": {
+            "type": "string",
+            "enum": [
+              "worktree",
+              "shared"
+            ],
+            "title": "Worktree Kind",
+            "default": "shared"
+          },
+          "organization_snapshot": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Organization"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Revision",
+            "default": 1
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          },
+          "resolved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resolved At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "organization_id",
+          "organization_revision",
+          "workspace_id"
+        ],
+        "title": "OrganizationInstance",
+        "description": "组织模板安装到工作区后的独立实例，独占稳定工作目录与节点会话。"
       },
       "PlatformCatalog": {
         "properties": {
@@ -4437,13 +5001,22 @@
             "type": "string",
             "title": "Id"
           },
-          "workflow_id": {
+          "organization_id": {
             "type": "string",
-            "title": "Workflow Id"
+            "title": "Organization Id"
           },
-          "workflow_revision": {
+          "organization_revision": {
             "type": "integer",
-            "title": "Workflow Revision"
+            "title": "Organization Revision"
+          },
+          "instance_id": {
+            "type": "string",
+            "title": "Instance Id"
+          },
+          "workspace_id": {
+            "type": "string",
+            "title": "Workspace Id",
+            "default": ""
           },
           "title": {
             "type": "string",
@@ -4459,6 +5032,7 @@
               "running",
               "waiting_input",
               "waiting_review",
+              "waiting_limit",
               "interrupted",
               "succeeded",
               "failed",
@@ -4466,29 +5040,24 @@
             ],
             "title": "Status"
           },
-          "workspace_id": {
-            "type": "string",
-            "title": "Workspace Id",
-            "default": ""
-          },
           "workspace_path": {
             "type": "string",
             "title": "Workspace Path",
             "default": ""
           },
-          "workspace_mode": {
+          "workspace_branch": {
+            "type": "string",
+            "title": "Workspace Branch",
+            "default": ""
+          },
+          "workspace_kind": {
             "type": "string",
             "enum": [
               "worktree",
               "shared"
             ],
-            "title": "Workspace Mode",
+            "title": "Workspace Kind",
             "default": "worktree"
-          },
-          "workspace_branch": {
-            "type": "string",
-            "title": "Workspace Branch",
-            "default": ""
           },
           "created_at": {
             "type": "string",
@@ -4540,14 +5109,15 @@
         "type": "object",
         "required": [
           "id",
-          "workflow_id",
-          "workflow_revision",
+          "organization_id",
+          "organization_revision",
+          "instance_id",
           "title",
           "input",
           "status"
         ],
         "title": "Run",
-        "description": "一次 Workflow 执行的完整记录。"
+        "description": "某个工作区组织实例的一次完整运行。"
       },
       "RunCreate": {
         "properties": {
@@ -4567,28 +5137,6 @@
             "type": "string",
             "minLength": 1,
             "title": "Input"
-          },
-          "workspace_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Workspace Id"
-          },
-          "continue_run_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Continue Run Id"
           }
         },
         "additionalProperties": false,
@@ -4597,22 +5145,29 @@
           "input"
         ],
         "title": "RunCreate",
-        "description": "启动一次 Run 的请求，可显式选择执行工作区。"
+        "description": "在组织实例上启动一次 Run 的请求。"
       },
       "RunDetail": {
         "properties": {
           "run": {
             "$ref": "#/components/schemas/Run"
           },
-          "workflow": {
+          "organization": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Workflow"
+                "$ref": "#/components/schemas/Organization"
               },
               {
                 "type": "null"
               }
             ]
+          },
+          "cards": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/AgentCard"
+            },
+            "type": "object",
+            "title": "Cards"
           },
           "nodes": {
             "items": {
@@ -4620,6 +5175,13 @@
             },
             "type": "array",
             "title": "Nodes"
+          },
+          "handoffs": {
+            "items": {
+              "$ref": "#/components/schemas/Handoff"
+            },
+            "type": "array",
+            "title": "Handoffs"
           },
           "attempts": {
             "items": {
@@ -4684,9 +5246,13 @@
             "type": "string",
             "title": "Id"
           },
-          "workflow_id": {
+          "organization_id": {
             "type": "string",
-            "title": "Workflow Id"
+            "title": "Organization Id"
+          },
+          "instance_id": {
+            "type": "string",
+            "title": "Instance Id"
           },
           "workspace_id": {
             "type": "string",
@@ -4703,6 +5269,7 @@
               "running",
               "waiting_input",
               "waiting_review",
+              "waiting_limit",
               "interrupted",
               "succeeded",
               "failed",
@@ -4710,9 +5277,14 @@
             ],
             "title": "Status"
           },
-          "conversation_count": {
+          "visit_count": {
             "type": "integer",
-            "title": "Conversation Count",
+            "title": "Visit Count",
+            "default": 0
+          },
+          "handoff_count": {
+            "type": "integer",
+            "title": "Handoff Count",
             "default": 0
           },
           "created_at": {
@@ -4737,13 +5309,14 @@
         "type": "object",
         "required": [
           "id",
-          "workflow_id",
+          "organization_id",
+          "instance_id",
           "title",
           "status",
           "created_at"
         ],
         "title": "RunSummary",
-        "description": "工作区任务列表使用的运行摘要。"
+        "description": "组织实例任务列表使用的运行摘要。"
       },
       "RunningEvent": {
         "properties": {
@@ -4893,7 +5466,7 @@
         "title": "RuntimeRequest",
         "description": "等待用户处理的问题或权限请求。"
       },
-      "Trigger": {
+      "ScheduledTask": {
         "properties": {
           "schema_version": {
             "type": "integer",
@@ -4911,13 +5484,9 @@
             "minLength": 1,
             "title": "Name"
           },
-          "workspace_id": {
+          "organization_instance_id": {
             "type": "string",
-            "title": "Workspace Id"
-          },
-          "workflow_id": {
-            "type": "string",
-            "title": "Workflow Id"
+            "title": "Organization Instance Id"
           },
           "title": {
             "type": "string",
@@ -4955,15 +5524,6 @@
             "title": "Webhook Token",
             "default": ""
           },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "fresh",
-              "threaded"
-            ],
-            "title": "Mode",
-            "default": "fresh"
-          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -4980,6 +5540,22 @@
               }
             ],
             "title": "Last Run At"
+          },
+          "last_status": {
+            "type": "string",
+            "enum": [
+              "",
+              "started",
+              "skipped",
+              "failed"
+            ],
+            "title": "Last Status",
+            "default": ""
+          },
+          "last_message": {
+            "type": "string",
+            "title": "Last Message",
+            "default": ""
           },
           "revision": {
             "type": "integer",
@@ -5003,14 +5579,13 @@
         "required": [
           "id",
           "name",
-          "workspace_id",
-          "workflow_id",
+          "organization_instance_id",
           "input"
         ],
-        "title": "Trigger",
-        "description": "按固定间隔或 cron 表达式在工作区运行流程模板的配置。"
+        "title": "ScheduledTask",
+        "description": "按固定间隔或 cron 表达式在组织实例上启动普通 Run 的配置。"
       },
-      "TriggerDraft": {
+      "ScheduledTaskDraft": {
         "properties": {
           "name": {
             "type": "string",
@@ -5018,13 +5593,9 @@
             "minLength": 1,
             "title": "Name"
           },
-          "workspace_id": {
+          "organization_instance_id": {
             "type": "string",
-            "title": "Workspace Id"
-          },
-          "workflow_id": {
-            "type": "string",
-            "title": "Workflow Id"
+            "title": "Organization Instance Id"
           },
           "title": {
             "type": "string",
@@ -5057,15 +5628,6 @@
             "title": "Cron",
             "default": ""
           },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "fresh",
-              "threaded"
-            ],
-            "title": "Mode",
-            "default": "fresh"
-          },
           "enabled": {
             "type": "boolean",
             "title": "Enabled",
@@ -5087,12 +5649,11 @@
         "type": "object",
         "required": [
           "name",
-          "workspace_id",
-          "workflow_id",
+          "organization_instance_id",
           "input"
         ],
-        "title": "TriggerDraft",
-        "description": "创建或编辑定时触发时提交的草稿。"
+        "title": "ScheduledTaskDraft",
+        "description": "创建或编辑定时任务时提交的草稿。"
       },
       "ValidationError": {
         "properties": {
@@ -5134,132 +5695,6 @@
         ],
         "title": "ValidationError"
       },
-      "Workflow": {
-        "properties": {
-          "schema_version": {
-            "type": "integer",
-            "const": 1,
-            "title": "Schema Version",
-            "default": 1
-          },
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "name": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description",
-            "default": ""
-          },
-          "revision": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Revision",
-            "default": 1
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Created At"
-          },
-          "updated_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Updated At"
-          },
-          "workspace_path": {
-            "type": "string",
-            "title": "Workspace Path",
-            "default": ""
-          },
-          "workspace_mode": {
-            "type": "string",
-            "enum": [
-              "worktree",
-              "shared"
-            ],
-            "title": "Workspace Mode",
-            "default": "worktree"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/AgentNode"
-            },
-            "type": "array",
-            "title": "Nodes"
-          },
-          "edges": {
-            "items": {
-              "$ref": "#/components/schemas/Edge"
-            },
-            "type": "array",
-            "title": "Edges"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "id",
-          "name",
-          "nodes"
-        ],
-        "title": "Workflow",
-        "description": "保存到本机的完整 Workflow 定义。"
-      },
-      "WorkflowDraft": {
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 120,
-            "minLength": 1,
-            "title": "Name"
-          },
-          "description": {
-            "type": "string",
-            "title": "Description",
-            "default": ""
-          },
-          "revision": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Revision"
-          },
-          "nodes": {
-            "items": {
-              "$ref": "#/components/schemas/AgentNode"
-            },
-            "type": "array",
-            "title": "Nodes"
-          },
-          "edges": {
-            "items": {
-              "$ref": "#/components/schemas/Edge"
-            },
-            "type": "array",
-            "title": "Edges"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "name",
-          "nodes"
-        ],
-        "title": "WorkflowDraft",
-        "description": "创建或更新全局 Workflow 模板时提交的草稿。"
-      },
       "Workspace": {
         "properties": {
           "schema_version": {
@@ -5290,15 +5725,6 @@
           "root_path": {
             "type": "string",
             "title": "Root Path"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "worktree",
-              "shared"
-            ],
-            "title": "Mode",
-            "default": "worktree"
           },
           "revision": {
             "type": "integer",
@@ -5338,15 +5764,6 @@
           "root_path": {
             "type": "string",
             "title": "Root Path"
-          },
-          "mode": {
-            "type": "string",
-            "enum": [
-              "worktree",
-              "shared"
-            ],
-            "title": "Mode",
-            "default": "worktree"
           },
           "revision": {
             "anyOf": [

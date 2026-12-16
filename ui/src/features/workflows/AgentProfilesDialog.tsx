@@ -53,7 +53,7 @@ export function AgentProfilesDialog({
   }
 
   async function remove(profile: AgentProfile) {
-    if (!window.confirm(`删除 Agent 配置“${profile.name}”？被流程引用时不能删除。`)) return;
+    if (!window.confirm(`删除 Agent 配置“${profile.name}”？被组织或对话引用时不能删除。`)) return;
     setDeleting(profile.id);
     try {
       await agentsApi.remove(profile.id);
@@ -145,7 +145,7 @@ export function AgentProfilesDialog({
           </div>
         </div>
         <footer className="dialog-footer">
-          <span className="muted">被流程模板引用的 Agent 配置不能删除</span>
+          <span className="muted">被组织模板或对话引用的 Agent 配置不能删除</span>
           <div>
             <button type="button" onClick={onClose}>
               关闭
