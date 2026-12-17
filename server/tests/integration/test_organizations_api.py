@@ -13,7 +13,7 @@ from asomforge.runner.store import RunStore
 
 def setup_client(tmp_path):
     """创建带临时数据目录的应用和测试客户端。"""
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     return app, TestClient(app, base_url="http://127.0.0.1")
 
 

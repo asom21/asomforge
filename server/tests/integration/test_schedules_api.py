@@ -7,7 +7,7 @@ from asomforge.main import create_app
 
 def setup_client(tmp_path):
     """创建测试客户端。"""
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     return TestClient(app, base_url="http://127.0.0.1")
 
 

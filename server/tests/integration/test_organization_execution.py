@@ -80,7 +80,7 @@ def setup(tmp_path):
     configurations = ConfigurationService(FileRepository(tmp_path))
     agents = AgentProfileService(AgentRepository(tmp_path), configurations)
     organizations = OrganizationService(OrganizationRepository(tmp_path), configurations, agents)
-    workspaces = WorkspaceService(WorkspaceRepository(tmp_path), tmp_path)
+    workspaces = WorkspaceService(WorkspaceRepository(tmp_path), tmp_path, tmp_path / "workspace")
     instances = InstanceService(InstanceRepository(tmp_path), organizations, workspaces, tmp_path)
     store = RunStore(tmp_path / "runs" / "runs.sqlite3")
     instances.bind_runtime(store.has_active_run, store.cleanup_instance_conversations)

@@ -9,7 +9,7 @@ from asomforge.main import create_app
 
 
 def test_platform_settings_exposes_claude_and_codex_only(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
 
     response = client.get("/api/platforms")
 
@@ -23,7 +23,7 @@ def test_platform_settings_exposes_claude_and_codex_only(tmp_path):
 
 
 def test_platform_settings_save_and_revision_conflict(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.get("/api/platforms")
     codex = next(item for item in response.json()["platforms"] if item["platform"] == "codex")
 
@@ -55,7 +55,7 @@ def test_platform_settings_save_and_revision_conflict(tmp_path):
 
 
 def test_fixed_platform_settings_cannot_be_created_deleted_or_extended(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
 
     assert (
         client.put("/api/platforms/claude", json={"platform": "codex", "revision": 0}).status_code
@@ -71,7 +71,7 @@ def test_fixed_platform_settings_cannot_be_created_deleted_or_extended(tmp_path)
 
 
 def test_configuration_platform_paths_are_not_resource_kinds(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     missing = "00000000-0000-0000-0000-000000000000"
 
     assert client.get("/api/configurations/platforms").status_code == 404
@@ -89,7 +89,7 @@ def test_configuration_platform_paths_are_not_resource_kinds(tmp_path):
 def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
     tmp_path, monkeypatch
 ):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     client = TestClient(app, base_url="http://127.0.0.1")
 
     async def detect(settings):
@@ -138,7 +138,7 @@ def test_platform_detection_and_test_results_are_saved_for_the_current_revision(
 
 
 def test_detection_can_validate_an_unsaved_manual_path_without_persisting_it(tmp_path, monkeypatch):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     client = TestClient(app, base_url="http://127.0.0.1")
 
     async def detect(settings):

@@ -6,7 +6,7 @@ from asomforge.main import create_app
 
 
 def test_skill_name_and_description_are_derived_from_frontmatter(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/configurations/skills",
         json={
@@ -24,7 +24,7 @@ def test_skill_name_and_description_are_derived_from_frontmatter(tmp_path):
 
 
 def test_prompt_survives_restart(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     saved = client.post(
         "/api/configurations/prompts",
         json={
@@ -34,7 +34,7 @@ def test_prompt_survives_restart(tmp_path):
     )
     assert saved.status_code == 201, saved.text
     resource = saved.json()
-    reopened = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    reopened = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     assert reopened.get("/api/configurations/prompts").json()[0]["name"] == "需求分析"
     changed = reopened.put(
         f"/api/configurations/prompts/{resource['id']}",
@@ -59,7 +59,7 @@ def test_prompt_survives_restart(tmp_path):
 
 
 def test_prompt_variables_are_derived_from_body_even_when_legacy_declarations_disagree(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/configurations/prompts",
         json={
@@ -73,7 +73,7 @@ def test_prompt_variables_are_derived_from_body_even_when_legacy_declarations_di
 
 
 def test_removed_mcp_and_model_kinds_are_not_writable(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
 
     assert client.get("/api/configurations/mcp").status_code == 404
     assert client.get("/api/configurations/models").status_code == 404
@@ -87,7 +87,7 @@ def test_removed_mcp_and_model_kinds_are_not_writable(tmp_path):
 
 
 def test_invalid_prompt_does_not_create_files(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/configurations/prompts",
         json={"name": "错误输入", "config": {"content": ""}},

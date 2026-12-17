@@ -10,7 +10,7 @@ from asomforge.main import create_app
 
 
 def test_failed_resource_write_keeps_old_resource(tmp_path, monkeypatch):
-    service = create_app(tmp_path).state.service
+    service = create_app(tmp_path, tmp_path / "workspace").state.service
     old = service.save("prompts", Draft(name="original", config={"content": "old"}))
 
     def failed_write(*args):
@@ -28,7 +28,7 @@ def test_failed_resource_write_keeps_old_resource(tmp_path, monkeypatch):
 
 
 def test_batch_import_reports_invalid_item_and_saves_valid_item(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/prompts/commit",
         json={
@@ -47,7 +47,7 @@ def test_batch_import_reports_invalid_item_and_saves_valid_item(tmp_path):
 
 
 def test_external_origins_cannot_write_local_configurations(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/configurations/prompts",
         headers={"Origin": "https://example.com"},
@@ -58,7 +58,7 @@ def test_external_origins_cannot_write_local_configurations(tmp_path):
 
 
 def test_source_backup_failure_reports_the_configuration_that_was_saved(tmp_path, monkeypatch):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     client = TestClient(app, base_url="http://127.0.0.1")
 
     def fail_backup(*args):
@@ -77,7 +77,7 @@ def test_source_backup_failure_reports_the_configuration_that_was_saved(tmp_path
 
 @pytest.mark.parametrize("extra", [{"schema_version": 2}, {"kind": "models"}])
 def test_native_import_rejects_incompatible_resource_metadata(tmp_path, extra):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/prompts/preview",
         json={

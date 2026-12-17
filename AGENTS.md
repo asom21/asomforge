@@ -41,7 +41,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - `configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
 - `server/routes/` 只负责 HTTP/SSE 输入输出；业务规则放入 `organization/`、`schedule/`、`runner/` 等模块。
 - `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `server/src/asomforge/main.py` 组装注入。
-- `agent/` 管理可复用 Agent 配置、名片自动生成、文件存储和 Skill 引用校验；`organization/` 管理全局组织模板、协作图校验、组织实例、模板快照与工作树生命周期；`schedule/` 管理定时任务、固定间隔与 cron 到期判断、Webhook 入口和轮询调度；`workspace/` 管理默认工作区与项目工作区登记；`runner/` 管理 Run/NodeRun/Visit、Handoff、Attempt、交接调度与上限、验收、独立对话回合与消息、持久 Conversation、执行工作树、中断自动恢复、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点和对话回合。以上模块路径均相对 `server/src/asomforge/`。
+- `agent/` 管理可复用 Agent 配置、名片自动生成、文件存储和 Skill 引用校验；`organization/` 管理全局组织模板、协作图校验、组织实例、模板快照与工作树生命周期；`schedule/` 管理定时任务、固定间隔与 cron 到期判断、Webhook 入口和轮询调度；`workspace/` 管理默认工作区（用户文档目录下的托管目录，可由启动配置覆盖）与项目工作区登记；`runner/` 管理 Run/NodeRun/Visit、Handoff、Attempt、交接调度与上限、验收、独立对话回合与消息、持久 Conversation、执行工作树、中断自动恢复、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点和对话回合。以上模块路径均相对 `server/src/asomforge/`。
 - 后续新增模块沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
 - 平台不实现 Agent 循环、工具循环、上下文压缩或 Skill 运行时；这些能力交给 Claude Code / Codex CLI，自研代码只保留组织协作、会话、事件、权限、上限与工作区适配。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。

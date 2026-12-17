@@ -77,7 +77,7 @@ def setup_chat(tmp_path, ask: bool = False, block: bool = False, fail: bool = Fa
             prompt="你是项目中的聊天助手。",
         )
     )
-    workspaces = WorkspaceService(WorkspaceRepository(tmp_path), tmp_path)
+    workspaces = WorkspaceService(WorkspaceRepository(tmp_path), tmp_path, tmp_path / "workspace")
     store = RunStore(tmp_path / "runs" / "runs.sqlite3")
     runner = FakeChatRunner(ask=ask, block=block, fail=fail)
     chats = ChatService(store, agents, configurations, workspaces, lambda platform: runner)

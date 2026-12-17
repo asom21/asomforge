@@ -20,9 +20,8 @@ doc/
 ├── instances/        # 工作区中的组织实例与模板版本快照
 ├── schedules/        # 定时任务与 Webhook 令牌
 ├── runs/             # SQLite 运行记录与节点产物
-├── workspaces/       # 工作区登记、默认工作区目录与组织实例 worktree
-│   ├── projects/     # 项目工作区登记 JSON
-│   ├── default/      # 默认工作区的托管执行目录
+├── workspaces/       # 工作区登记与组织实例 worktree
+│   ├── projects/     # 工作区登记 JSON
 │   └── instances/    # git 项目的组织实例 worktree
 ├── private/          # 导入来源副本等本机数据
 └── logs/             # 本地应用日志
@@ -37,7 +36,7 @@ doc/
 - 组织模板保存为 `doc/organizations/<id>.json`；组织实例保存为 `doc/instances/<id>.json`，内含安装时固定的模板快照。
 - 定时任务保存为 `doc/schedules/<id>.json`；到期或 Webhook 触发产生的是普通运行记录。
 - 正式产物放在 `doc/runs/<run_id>/artifacts/`，为自由文本 Markdown；运行、节点访问、交接、对话与事件记录在 `doc/runs/runs.sqlite3`。
-- 工作区登记保存在 `workspaces/projects/<id>.json`；默认工作区固定为 `default`，其托管目录是 `workspaces/default/`。删除项目工作区只移除登记，不删除用户目录。
+- 工作区登记保存在 `workspaces/projects/<id>.json`；默认工作区固定为 `default`，其目录默认位于用户文档目录下的 `AsomForge/default-workspace/`，不等同于应用数据根，可用 `--workspace-dir` 或 `ASOMFORGE_WORKSPACE_DIR` 覆盖。空旧目录会自动迁移登记，非空旧目录保留原路径。删除项目工作区只移除登记，不删除用户目录。
 - git 项目的组织实例在安装时创建稳定 worktree，位于 `workspaces/instances/<instance_id>/`，分支为 `asomforge/org-<id 前 8 位>`；删除实例移除 worktree 但保留分支。非 git 项目直接共享工作区目录，不创建 worktree。
 - 默认数据根目录是项目根目录下的 `doc/`。后端入口统一管理数据根目录，允许通过本机启动配置调整，业务代码不散布本机绝对路径。
 - Skill 保留标准目录及其内部相对引用：`skills/<id>/resource.json` 与 `<标准包名>/SKILL.md` 及配套材料。Prompt 按 ID 保存为 JSON。

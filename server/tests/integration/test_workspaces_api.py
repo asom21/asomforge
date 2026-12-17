@@ -2,6 +2,7 @@
 # @author tianjun
 import asyncio
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 from fastapi.testclient import TestClient
@@ -9,11 +10,14 @@ from fastapi.testclient import TestClient
 from asomforge.main import create_app
 from asomforge.runner.contracts import NodeRun, Run
 from asomforge.runner.store import RunStore
+from asomforge.workspace.contracts import Workspace
+from asomforge.workspace.repository import WorkspaceRepository
+from asomforge.workspace.service import WorkspaceService
 
 
 def setup_client(tmp_path):
     """创建带默认工作区的应用和测试客户端。"""
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     return app, TestClient(app, base_url="http://127.0.0.1")
 
 
@@ -56,6 +60,8 @@ def test_default_workspace_is_seeded_and_protected(tmp_path):
     default = workspaces[0]
     assert default["kind"] == "scratch"
     assert "mode" not in default
+    assert Path(default["root_path"]) == (tmp_path / "workspace").resolve()
+    assert (tmp_path / "workspace").is_dir()
 
     blocked = client.delete("/api/workspaces/default")
     assert blocked.status_code == 409
@@ -116,3 +122,41 @@ def test_runs_can_be_filtered_by_workspace(tmp_path):
     runs = client.get("/api/runs", params={"workspace_id": workspace["id"]}).json()
     assert [run["title"] for run in runs] == ["项目任务"]
     assert runs[0]["workspace_id"] == workspace["id"]
+
+
+def seed_default_registration(repository, root_path):
+    repository.save(
+        Workspace(
+            id="default",
+            name="默认工作区",
+            kind="scratch",
+            root_path=str(root_path),
+        )
+    )
+
+
+def test_empty_legacy_default_directory_is_migrated(tmp_path):
+    repository = WorkspaceRepository(tmp_path)
+    legacy = tmp_path / "workspaces" / "default"
+    legacy.mkdir(parents=True)
+    seed_default_registration(repository, legacy)
+    target = tmp_path / "new-workspace"
+    service = WorkspaceService(repository, tmp_path, target)
+    migrated = service.get("default")
+    assert Path(migrated.root_path) == target.resolve()
+    assert target.is_dir()
+    assert not legacy.exists()
+
+
+def test_non_empty_default_directory_keeps_original_path(tmp_path):
+    repository = WorkspaceRepository(tmp_path)
+    legacy = tmp_path / "workspaces" / "default"
+    legacy.mkdir(parents=True)
+    (legacy / "keep.txt").write_text("data", "utf-8")
+    seed_default_registration(repository, legacy)
+    target = tmp_path / "new-workspace"
+    service = WorkspaceService(repository, tmp_path, target)
+    kept = service.get("default")
+    assert Path(kept.root_path) == legacy.resolve()
+    assert (legacy / "keep.txt").read_text("utf-8") == "data"
+    assert not target.exists()

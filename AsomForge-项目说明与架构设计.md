@@ -146,7 +146,7 @@ Agent 配置与组织成员不同：一个配置可被多个成员或独立对�
 | 运行时请求（RuntimeRequest） | CLI 原生问题或工具授权，回答后回传同一会话 |
 | 产物（Artifact） | 节点最终回复文本形成的自由文本 Markdown 正式交付物 |
 | 运行事件（RunEvent） | 带时间和来源的执行事实，写入 SQLite 并经 SSE 推送 |
-| 工作区（Workspace） | 默认托管工作区或用户登记的项目目录 |
+| 工作区（Workspace） | 默认工作区（用户文档目录下的托管目录，可由启动配置覆盖）或用户登记的项目目录 |
 
 **任务层级差异：** Run 是平台的一整项工作；A2A Task 是一次 Agent 交互的工作单元。一个 Run 可包含多个节点访问、执行尝试和 A2A Task，两者不等同。
 
@@ -265,7 +265,7 @@ flowchart LR
 
 ### 9.2 保存内容与边界
 
-- 配置中心使用 `doc/config/` 本地文件，Skill 保留标准目录与配套文件；平台设置只保存可执行文件路径和默认模型，认证由 CLI 管理。
+- 配置中心使用 `doc/config/` 本地文件，Skill 保留标准目录与配套文件；平台设置只保存可执行文件路径和默认模型，认证由 CLI 管理。默认工作区位于用户文档目录下的 `AsomForge/default-workspace`，与应用数据目录分开，可用 `--workspace-dir` 或 `ASOMFORGE_WORKSPACE_DIR` 覆盖。
 - Agent 配置、组织模板、组织实例、定时任务分别保存为 `doc/agents`、`doc/organizations`、`doc/instances`、`doc/schedules` 下的 JSON。
 - 运行记录、节点访问、交接、尝试、对话、消息、请求和事件保存在 `doc/runs/runs.sqlite3`；正式产物保存在 `doc/runs/<run_id>/artifacts/`。
 - 收件箱、资产和界面展示都从持久化记录派生。

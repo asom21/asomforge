@@ -8,7 +8,7 @@ from asomforge.main import create_app
 
 
 def test_legacy_configuration_defaults_to_enabled_and_toggle_survives_restart_and_edit(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     resource = client.post(
         "/api/configurations/prompts",
         json={
@@ -27,7 +27,7 @@ def test_legacy_configuration_defaults_to_enabled_and_toggle_survives_restart_an
     assert response.status_code == 200, response.text
     assert response.json()["enabled"] is False
     assert response.json()["revision"] == resource["revision"] + 1
-    reopened = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    reopened = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     disabled = reopened.get(url).json()
     assert disabled["enabled"] is False
     assert json.loads(path.read_text(encoding="utf-8"))["enabled"] is False
@@ -55,7 +55,7 @@ def test_legacy_configuration_defaults_to_enabled_and_toggle_survives_restart_an
 
 
 def test_noop_toggle_does_not_change_revision(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     resource = client.post(
         "/api/configurations/prompts",
         json={"name": "prompt", "config": {"content": "hello"}},
@@ -69,7 +69,7 @@ def test_noop_toggle_does_not_change_revision(tmp_path):
 def test_skill_toggle_keeps_supporting_files_and_failed_write_keeps_old_state(
     tmp_path, monkeypatch
 ):
-    app = create_app(tmp_path)
+    app = create_app(tmp_path, tmp_path / "workspace")
     client = TestClient(app, base_url="http://127.0.0.1")
     resource = client.post(
         "/api/configurations/skills",
@@ -106,7 +106,7 @@ def test_skill_toggle_keeps_supporting_files_and_failed_write_keeps_old_state(
 
 
 def test_native_import_preserves_explicit_disabled_state(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/prompts/commit",
         json={

@@ -10,7 +10,7 @@ from asomforge.main import create_app
 
 
 def test_prompt_import_preview_and_conflict_policies(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     body = {"text": json.dumps({"name": "整理", "config": {"content": "整理 {{goal}}"}})}
     preview = client.post("/api/imports/prompts/preview", json=body)
     assert preview.status_code == 200, preview.text
@@ -29,7 +29,7 @@ def test_prompt_import_preview_and_conflict_policies(tmp_path):
 
 
 def test_empty_import_reports_no_items(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/prompts/preview",
         json={"text": json.dumps({"resources": []})},
@@ -39,7 +39,7 @@ def test_empty_import_reports_no_items(tmp_path):
 
 
 def test_import_rejects_removed_mcp_category(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/mcp/preview",
         json={"text": '{"mcpServers":{"probe":{"command":"python"}}}'},
@@ -60,7 +60,7 @@ def skill_archive(extra_path="references/details.md"):
 
 
 def test_skill_import_preserves_package_and_edit_keeps_assets(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     archive = skill_archive()
     response = client.post(
         "/api/imports/skills/commit",
@@ -90,7 +90,7 @@ def test_skill_import_preserves_package_and_edit_keeps_assets(tmp_path):
 
 
 def test_zip_cannot_write_outside_resource(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/skills/commit",
         files={
@@ -102,7 +102,7 @@ def test_zip_cannot_write_outside_resource(tmp_path):
 
 
 def test_import_reports_invalid_utf8_as_an_input_error(tmp_path):
-    client = TestClient(create_app(tmp_path), base_url="http://127.0.0.1")
+    client = TestClient(create_app(tmp_path, tmp_path / "workspace"), base_url="http://127.0.0.1")
     response = client.post(
         "/api/imports/prompts/preview",
         content=b'{"text":"\xff"}',

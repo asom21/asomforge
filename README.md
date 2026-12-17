@@ -125,7 +125,7 @@ pnpm --dir ui dev -- --port 5174
 
 浏览器打开 http://127.0.0.1:5174。前端支持热更新，`/api` 请求由 Vite 代理到 http://127.0.0.1:8001；后端接口文档位于 http://127.0.0.1:8001/docs。端口被占用时应调整启动参数，不停止其他本地服务。
 
-两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；修改后端端口时，也需同步调整 ui/vite.config.ts 中的 API 代理目标。
+两个服务默认只监听本机。后端数据根目录为 doc/，可用 `--data-dir`、`--port` 调整；默认工作区目录位于用户文档目录下的 `AsomForge/default-workspace`，可用 `--workspace-dir` 或 `ASOMFORGE_WORKSPACE_DIR` 覆盖。修改后端端口时，也需同步调整 ui/vite.config.ts 中的 API 代理目标。
 
 运行事件当前写入 SQLite 并通过 SSE 提供。自托管 Langfuse 部署保留，后续按需从适配器事件转发；未接入时不影响执行。部署与访问方式见 [ADR 0004](./docs/decisions/0004-self-hosted-langfuse-observability.md)。
 
@@ -150,6 +150,7 @@ pnpm --dir ui build
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
 | ASOMFORGE_DATA_DIR | 项目 doc/ | 数据根目录；CLI 参数优先 |
+| ASOMFORGE_WORKSPACE_DIR | 文档/AsomForge/default-workspace | 默认工作区目录；CLI `--workspace-dir` 优先 |
 | ASOMFORGE_CHECK_TIMEOUT | 20 | 平台检测与试运行总时限，单位秒 |
 | ASOMFORGE_SCHEDULE_POLL_SECONDS | 30 | 定时任务轮询间隔，单位秒 |
 | ASOMFORGE_AUTO_RECOVER | 1 | 重启后自动恢复被中断且保存了原生会话的任务；设为 0 关闭 |
@@ -158,7 +159,7 @@ pnpm --dir ui build
 
 资源接口在 `/api/configurations/{kind}`，`kind` 只接受 `skills` 和 `prompts`；导入在 `/api/imports/{kind}/preview` 和 `/commit`。平台使用 `/api/platforms` 固定入口：GET 列表、POST `/{platform}/detect` 检测、PUT `/{platform}` 保存、POST `/{platform}/test` 返回 SSE 试运行结果。平台只接受 `claude_code` 和 `codex`。PATCH `/api/configurations/{kind}/{id}` 接收 `enabled` 与当前 `revision`，只切换启用状态。
 
-- 工作区：`/api/workspaces` 支持列表、创建、编辑和删除；默认工作区固定为 `default`，不能删除。有组织实例、运行记录或独立对话时拒绝删除。
+- 工作区：`/api/workspaces` 支持列表、创建、编辑和删除；默认工作区固定为 `default`，目录由启动配置决定且不能删除。有组织实例、运行记录或独立对话时拒绝删除。
 - Agent 配置：`/api/agents` 支持列表、创建、编辑和删除；创建或编辑时自动生成名片，被组织模板或独立对话引用时拒绝删除。
 - 组织模板：`/api/organizations` 支持列表、创建、读取、更新与删除；更新需携带 `revision`，被实例引用时拒绝删除。
 - 组织实例：`/api/instances` 支持列表、创建、读取、`/{id}/upgrade` 升级模板版本与删除；`DELETE` 支持 `force` 跳过脏工作树检查。
@@ -169,7 +170,7 @@ pnpm --dir ui build
 - 定时任务：`/api/schedules` 支持列表、创建、读取、更新与删除；草稿使用 `schedule_type=interval|cron`、`interval_minutes` 或五段 `cron`，并可设置 `enabled`。`POST /api/schedules/hooks/{token}` 立即启动一次普通任务，实例忙碌或任务停用时返回冲突。
 - 收件箱：`GET /api/inbox` 可按 `workspace_id` 筛选，汇总待回答、待验收、上限暂停和失败事项。
 
-Agent 配置保存为 `doc/agents/<id>.json`；组织模板保存为 `doc/organizations/<id>.json`；组织实例保存为 `doc/instances/<id>.json`；定时任务保存为 `doc/schedules/<id>.json`；工作区登记保存在 `doc/workspaces/projects/<id>.json`，默认工作区目录在 `doc/workspaces/default/`；运行记录、节点对话线程、交接、消息与事件在 `doc/runs/runs.sqlite3`；正式产物在 `doc/runs/<run_id>/artifacts/`；组织实例的 git worktree 在 `doc/workspaces/instances/<instance_id>/`。
+Agent 配置保存为 `doc/agents/<id>.json`；组织模板保存为 `doc/organizations/<id>.json`；组织实例保存为 `doc/instances/<id>.json`；定时任务保存为 `doc/schedules/<id>.json`；工作区登记保存在 `doc/workspaces/projects/<id>.json`，默认工作区目录在用户文档目录的 `AsomForge/default-workspace/`（可由 `--workspace-dir` 或 `ASOMFORGE_WORKSPACE_DIR` 覆盖）；运行记录、节点对话线程、交接、消息与事件在 `doc/runs/runs.sqlite3`；正式产物在 `doc/runs/<run_id>/artifacts/`；组织实例的 git worktree 在 `doc/workspaces/instances/<instance_id>/`。
 
 执行架构见 [ADR 0005](./docs/decisions/0005-cli-agent-control-plane.md)；应用根结构见 [ADR 0006](./docs/decisions/0006-server-ui-app-roots.md)。同一数据根目录只运行一个后端实例。
 

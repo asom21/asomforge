@@ -20,7 +20,7 @@ Agent 执行不在 AsomForge 内实现。Claude Code 通过 Claude Agent SDK 连
 | 定时任务 | JSON + 进程内轮询 | `doc/schedules/<id>.json`；固定间隔或五段 cron 启动普通 Run，并提供本机 Webhook 入口，不引入外部调度服务 |
 | 执行 | Claude Agent SDK、Codex app-server | 长连接会话、原生提问与权限审批；组织成员固定 Claude Code |
 | 协作交接 | 进程内 MCP 工具 `handoff` | 交给 Claude Agent SDK，`mcp__asomforge__handoff` 校验目标并写入建议交接 |
-| 工作区 | 默认工作区 + 项目登记；实例级 worktree / 共享目录 | 组织模板为全局模板；组织实例安装在工作区中 |
+| 工作区 | 默认工作区位于用户文档目录 + 项目登记；实例级 worktree / 共享目录 | 默认目录可由启动配置覆盖；组织模板为全局模板；组织实例安装在工作区中 |
 | 工具链 | pnpm、uv、Prettier、Ruff、pytest | 两端依赖由锁文件固定 |
 | 接口类型 | OpenAPI、openapi-typescript | 从后端结构生成前端类型 |
 

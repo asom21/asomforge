@@ -60,10 +60,14 @@ def build_runner(settings: PlatformSettings) -> AgentRunner:
     return CodexSessionRunner(settings.executable_path, settings.default_model)
 
 
-def create_app(data_dir: Path | None = None) -> FastAPI:
+def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) -> FastAPI:
     """创建 FastAPI 应用，装配仓储、适配器、路由与静态页面。"""
     project_root = Path(__file__).resolve().parents[3]
     root = data_dir or Path(os.getenv("ASOMFORGE_DATA_DIR", str(project_root / "doc")))
+    if workspace_dir is None:
+        configured_workspace_dir = os.getenv("ASOMFORGE_WORKSPACE_DIR")
+        if configured_workspace_dir:
+            workspace_dir = Path(configured_workspace_dir)
     repository = FileRepository(root)
     service = ConfigurationService(repository)
     platform_repository = PlatformFileRepository(root)
@@ -77,7 +81,9 @@ def create_app(data_dir: Path | None = None) -> FastAPI:
         size_limit=int(os.getenv("ASOMFORGE_IMPORT_LIMIT", str(16 * 1024 * 1024))),
     )
     agents = AgentProfileService(AgentRepository(repository.root), service)
-    workspaces = WorkspaceService(WorkspaceRepository(repository.root), repository.root)
+    workspaces = WorkspaceService(
+        WorkspaceRepository(repository.root), repository.root, workspace_dir
+    )
     organizations = OrganizationService(OrganizationRepository(repository.root), service, agents)
     instances = InstanceService(
         InstanceRepository(repository.root), organizations, workspaces, repository.root
