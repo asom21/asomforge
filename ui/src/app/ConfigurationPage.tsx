@@ -114,9 +114,6 @@ export function ConfigurationPage() {
         <div>
           <p className="eyebrow">配置中心</p>
           <h1>本地配置资源</h1>
-          <p className="page-subtitle">
-            保存 Skill、Prompt 与 Claude Code / Codex 平台配置；Agent 执行交给两个 CLI。
-          </p>
         </div>
       </header>
       <div className="config-tabs" role="tablist" aria-label="配置分类">
