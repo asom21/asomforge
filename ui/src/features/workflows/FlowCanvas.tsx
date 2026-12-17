@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Background,
   BackgroundVariant,
+  ConnectionMode,
   MiniMap,
   Panel,
   ReactFlow,
@@ -65,6 +66,7 @@ export function FlowCanvas({
   onConnect,
   onSelectNode,
   onSelectEdge,
+  onReady,
   readOnly = false,
 }: {
   nodes: Node<AgentNodeData>[];
@@ -74,6 +76,7 @@ export function FlowCanvas({
   onConnect: (connection: Connection) => void;
   onSelectNode: (id: string | null) => void;
   onSelectEdge: (id: string | null) => void;
+  onReady?: (getCenter: () => { x: number; y: number } | null) => void;
   readOnly?: boolean;
 }) {
   const shellRef = useRef<HTMLDivElement>(null);
@@ -106,6 +109,7 @@ export function FlowCanvas({
         edgeTypes={edgeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        connectionMode={ConnectionMode.Loose}
         onConnect={readOnly ? undefined : onConnect}
         onNodeClick={(_, node) => onSelectNode(node.id)}
         onEdgeClick={(_, edge) => onSelectEdge(edge.id)}
@@ -122,6 +126,16 @@ export function FlowCanvas({
         snapGrid={[16, 16]}
         deleteKeyCode={null}
         proOptions={{ hideAttribution: true }}
+        onInit={(instance) => {
+          onReady?.(() => {
+            const rect = shellRef.current?.getBoundingClientRect();
+            if (!rect) return null;
+            return instance.screenToFlowPosition(
+              { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+              { snapToGrid: false },
+            );
+          });
+        }}
         defaultEdgeOptions={{
           type: 'agentEdge',
           animated: false,

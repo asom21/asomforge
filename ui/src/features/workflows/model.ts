@@ -17,6 +17,13 @@ export type AgentNodeData = {
 
 export type EdgePulse = { id: number; from: string; to: string };
 
+export const HANDLE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+export type HandleSide = (typeof HANDLE_SIDES)[number];
+
+export function handleSide(value: string | null | undefined, fallback: HandleSide): HandleSide {
+  return HANDLE_SIDES.includes(value as HandleSide) ? (value as HandleSide) : fallback;
+}
+
 export type FlowEdgeData = {
   edge: Edge;
   bend?: number;
@@ -77,6 +84,8 @@ export function toEditorEdges(organization: Organization): FlowEdge<FlowEdgeData
     id: edge.id,
     source: edge.source,
     target: edge.target,
+    sourceHandle: handleSide(edge.source_handle, 'right'),
+    targetHandle: handleSide(edge.target_handle, 'left'),
     type: 'agentEdge',
     data: { edge, bend: bends.get(edge.id) ?? 0, showBadge: false },
     markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--edge)' },
@@ -144,6 +153,8 @@ export function toRunEdges(
       id: edge.id,
       source: edge.source,
       target: edge.target,
+      sourceHandle: handleSide(edge.source_handle, 'right'),
+      targetHandle: handleSide(edge.target_handle, 'left'),
       type: 'agentEdge',
       data: {
         edge,
@@ -193,6 +204,8 @@ export function fromFlow(
       id: flowEdge.id,
       source: flowEdge.source,
       target: flowEdge.target,
+      source_handle: handleSide(flowEdge.sourceHandle, 'right'),
+      target_handle: handleSide(flowEdge.targetHandle, 'left'),
     })),
   };
 }

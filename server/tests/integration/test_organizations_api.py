@@ -56,6 +56,8 @@ def test_organization_create_read_and_revision_conflict(tmp_path):
     assert created.status_code == 201, created.text
     organization = created.json()
     assert organization["revision"] == 1
+    assert organization["edges"][0]["source_handle"] == "right"
+    assert organization["edges"][0]["target_handle"] == "left"
     assert client.get("/api/organizations").json()[0]["id"] == organization["id"]
     updated = client.put(
         f"/api/organizations/{organization['id']}",
@@ -79,6 +81,10 @@ def test_organization_graph_allows_cycles_and_branches(tmp_path):
 
 def test_organization_graph_validation_rules(tmp_path):
     _, client = setup_client(tmp_path)
+    bad_handle = org_draft()
+    bad_handle["edges"][0]["source_handle"] = "middle"
+    assert client.post("/api/organizations", json=bad_handle).status_code == 422
+
     multiple_roots = branch_payload()
     multiple_roots["edges"] = [
         {"id": "e3", "source": "n2", "target": "n4"},
@@ -114,6 +120,18 @@ def test_organization_rejects_contract_and_condition_fields(tmp_path):
     payload = org_draft()
     payload["edges"][0]["condition"] = {"field": "status", "equals": "ok"}
     assert client.post("/api/organizations", json=payload).status_code == 422
+
+
+def test_organization_edge_handles_roundtrip(tmp_path):
+    _, client = setup_client(tmp_path)
+    payload = org_draft()
+    payload["edges"][0]["source_handle"] = "bottom"
+    payload["edges"][0]["target_handle"] = "top"
+    response = client.post("/api/organizations", json=payload)
+    assert response.status_code == 201, response.text
+    edge = response.json()["edges"][0]
+    assert edge["source_handle"] == "bottom"
+    assert edge["target_handle"] == "top"
 
 
 def test_instance_install_upgrade_and_delete_guards(tmp_path):

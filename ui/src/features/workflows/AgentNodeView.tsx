@@ -3,6 +3,13 @@ import { Handle, NodeResizeControl, Position, type Node, type NodeProps } from '
 import { AgentAvatar, agentSeed } from '../../components/AgentAvatar';
 import { nodeStatusLabels, type AgentNodeData } from './model';
 
+const handleSides = [
+  { id: 'top', position: Position.Top },
+  { id: 'right', position: Position.Right },
+  { id: 'bottom', position: Position.Bottom },
+  { id: 'left', position: Position.Left },
+] as const;
+
 export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>) {
   const { node, card, status, visitCount = 0, latestVisitNo = 0, active, readOnly = false } = data;
   const seed = agentSeed(node);
@@ -40,7 +47,15 @@ export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>
         </NodeResizeControl>
       )}
       <span className="agent-node-glow" aria-hidden="true" />
-      <Handle type="target" position={Position.Left} className="agent-handle" />
+      {handleSides.map((handle) => (
+        <Handle
+          key={handle.id}
+          id={handle.id}
+          type="source"
+          position={handle.position}
+          className="agent-handle"
+        />
+      ))}
       <div className="agent-node-content">
         <div className="agent-node-head">
           <AgentAvatar seed={seed} name={card?.role || node.name} size={44} />
@@ -71,7 +86,6 @@ export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>
           {node.completion_mode === 'confirm' && <span className="node-chip">需验收</span>}
         </div>
       </div>
-      <Handle type="source" position={Position.Right} className="agent-handle" />
     </div>
   );
 }

@@ -3765,6 +3765,28 @@
           "target": {
             "type": "string",
             "title": "Target"
+          },
+          "source_handle": {
+            "type": "string",
+            "enum": [
+              "top",
+              "right",
+              "bottom",
+              "left"
+            ],
+            "title": "Source Handle",
+            "default": "right"
+          },
+          "target_handle": {
+            "type": "string",
+            "enum": [
+              "top",
+              "right",
+              "bottom",
+              "left"
+            ],
+            "title": "Target Handle",
+            "default": "left"
           }
         },
         "additionalProperties": false,

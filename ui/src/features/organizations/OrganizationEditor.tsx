@@ -1,5 +1,5 @@
 // 在画布上编辑组织模板的成员、协作连线和基础信息。
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowLeft, Check, Plus, Save, Settings2, Sparkles, Trash2, X } from 'lucide-react';
 import type { AgentProfile } from '../../api/agents';
 import { api, errorMessage, type Resource } from '../../api/client';
@@ -15,6 +15,7 @@ import { FlowCanvas } from '../workflows/FlowCanvas';
 import { NodeEditor } from '../workflows/NodeEditor';
 import {
   fromFlow,
+  handleSide,
   newAgentNode,
   toEditorEdges,
   toEditorNodes,
@@ -67,6 +68,7 @@ export function OrganizationEditor({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const viewportCenter = useRef<(() => { x: number; y: number } | null) | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -125,12 +127,20 @@ export function OrganizationEditor({
 
   function addNode() {
     const node = newAgentNode(nodes.length);
+    const center = viewportCenter.current?.();
+    const width = node.width ?? 238;
+    const height = node.height ?? 108;
+    const position = center
+      ? { x: Math.round(center.x - width / 2), y: Math.round(center.y - height / 2) }
+      : { x: 120, y: 140 };
     setNodes((current) => [
       ...current,
       {
         id: node.id,
         type: 'agent',
-        position: node.position ?? { x: 120, y: 120 },
+        position,
+        width,
+        ...(node.height ? { height: node.height } : {}),
         data: { node },
       },
     ]);
@@ -149,7 +159,13 @@ export function OrganizationEditor({
       setError('同一对成员之间只能有一条协作线');
       return;
     }
-    const edge: Edge = { id: crypto.randomUUID(), source, target };
+    const edge: Edge = {
+      id: crypto.randomUUID(),
+      source,
+      target,
+      source_handle: handleSide(connection.sourceHandle, 'right'),
+      target_handle: handleSide(connection.targetHandle, 'left'),
+    };
     const nextEdges = toEditorEdges({
       ...organization,
       edges: [...edges.map((item) => item.data?.edge).filter((item): item is Edge => !!item), edge],
@@ -260,7 +276,7 @@ export function OrganizationEditor({
               <Plus size={15} /> 添加成员
             </button>
             <span>
-              从右侧端点连线定义可交接方向；允许成员互相连接形成环，Agent 会按名片自行决定下游
+              从节点四边端点连线定义可交接方向；允许成员互相连接形成环，Agent 会按名片自行决定下游
             </span>
             {selectedEdgeId && (
               <button type="button" className="danger-button" onClick={deleteEdge}>
@@ -281,6 +297,9 @@ export function OrganizationEditor({
             onSelectEdge={(id) => {
               setSelectedEdgeId(id);
               setEditingNodeId(null);
+            }}
+            onReady={(getCenter) => {
+              viewportCenter.current = getCenter;
             }}
           />
         </section>

@@ -52,6 +52,8 @@ class Edge(OrganizationContract):
     id: str
     source: str
     target: str
+    source_handle: Literal["top", "right", "bottom", "left"] = "right"
+    target_handle: Literal["top", "right", "bottom", "left"] = "left"
 
 
 def validate_graph(nodes: list[AgentNode], edges: list[Edge]) -> None:

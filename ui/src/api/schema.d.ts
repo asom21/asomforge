@@ -1460,6 +1460,18 @@ export interface components {
             source: string;
             /** Target */
             target: string;
+            /**
+             * Source Handle
+             * @default right
+             * @enum {string}
+             */
+            source_handle: "top" | "right" | "bottom" | "left";
+            /**
+             * Target Handle
+             * @default left
+             * @enum {string}
+             */
+            target_handle: "top" | "right" | "bottom" | "left";
         };
         /**
          * EnabledChange
