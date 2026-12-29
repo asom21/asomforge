@@ -16,7 +16,7 @@ import { ResourceList } from '../features/configuration/ResourceList';
 import { PlatformWorkspace } from '../features/configuration/platforms/PlatformWorkspace';
 
 function countLabel(key: Category, catalog: Catalog | null): string {
-  if (key === 'platforms') return '2';
+  if (key === 'platforms') return String(catalog?.platforms.length ?? '—');
   if (key === 'plugins') return '—';
   return String(catalog?.counts[key] ?? '—');
 }

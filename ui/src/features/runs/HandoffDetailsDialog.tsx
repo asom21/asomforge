@@ -2,6 +2,7 @@
 import { ArrowRight, X } from 'lucide-react';
 import type { Handoff, RunDetail } from '../../api/runs';
 import { Modal } from '../../components/Modal';
+import { formatTime } from '../../format';
 import { statusLabel } from './status';
 
 export function HandoffDetailsDialog({
@@ -66,9 +67,7 @@ export function HandoffDetailsDialog({
                     ))}
                   </ul>
                 )}
-                <small>
-                  {item.created_at ? new Date(item.created_at).toLocaleString('zh-CN') : '—'}
-                </small>
+                <small>{formatTime(item.created_at)}</small>
               </article>
             );
           })}

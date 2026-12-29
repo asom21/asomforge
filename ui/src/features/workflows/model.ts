@@ -3,6 +3,8 @@ import { MarkerType, type Edge as FlowEdge, type Node } from '@xyflow/react';
 import type { AgentCard, AgentNode, Edge, Organization } from '../../api/organizations';
 import type { Handoff, NodeRun } from '../../api/runs';
 
+export const ORGANIZATION_PLATFORM = 'claude_code' as const;
+
 export type AgentNodeData = {
   node: AgentNode;
   card?: AgentCard;
@@ -17,8 +19,8 @@ export type AgentNodeData = {
 
 export type EdgePulse = { id: number; from: string; to: string };
 
-export const HANDLE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
-export type HandleSide = (typeof HANDLE_SIDES)[number];
+const HANDLE_SIDES = ['top', 'right', 'bottom', 'left'] as const;
+type HandleSide = (typeof HANDLE_SIDES)[number];
 
 export function handleSide(value: string | null | undefined, fallback: HandleSide): HandleSide {
   return HANDLE_SIDES.includes(value as HandleSide) ? (value as HandleSide) : fallback;
@@ -49,7 +51,7 @@ export const nodeStatusLabels: Record<string, string> = {
 
 const ACTIVE_NODE_STATUSES = new Set(['pending', 'running', 'waiting_input', 'waiting_review']);
 
-export function nodeActive(status?: string): boolean {
+function nodeActive(status?: string): boolean {
   return !!status && ACTIVE_NODE_STATUSES.has(status);
 }
 
@@ -176,7 +178,7 @@ export function newAgentNode(index: number): AgentNode {
     id: crypto.randomUUID(),
     profile_id: '',
     name: `Agent ${index + 1}`,
-    platform: 'claude_code',
+    platform: ORGANIZATION_PLATFORM,
     prompt:
       '你负责完成当前节点的工作。\n需要输入：上游交接摘要与工作区文件\n产出：本节点的最终结果',
     model: '',

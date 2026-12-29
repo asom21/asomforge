@@ -3,7 +3,7 @@ import { jsonRequest, request } from './client';
 import type { components } from './schema';
 
 export type ScheduledTask = components['schemas']['ScheduledTask'];
-export type ScheduledTaskDraft = components['schemas']['ScheduledTaskDraft'];
+type ScheduledTaskDraft = components['schemas']['ScheduledTaskDraft'];
 
 const path = (id?: string) => `/api/schedules${id ? `/${id}` : ''}`;
 

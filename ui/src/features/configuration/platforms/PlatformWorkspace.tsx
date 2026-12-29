@@ -1,7 +1,8 @@
 // 展示两个固定运行平台的检测结果，并打开对应设置弹窗。
 import { useEffect, useState } from 'react';
-import { LoaderCircle, RefreshCw } from 'lucide-react';
+import { LoaderCircle, RefreshCw, Settings2 } from 'lucide-react';
 import { errorMessage } from '../../../api/client';
+import { formatTime } from '../../../format';
 import {
   platformsApi,
   type PlatformCatalog,
@@ -145,7 +146,7 @@ export function PlatformWorkspace({ onChanged }: { onChanged: () => void }) {
                               : '试运行未通过'}
                         </span>
                         <small className="cell-subtext">
-                          {result.checked_at && new Date(result.checked_at).toLocaleString('zh-CN')}
+                          {result.checked_at && formatTime(result.checked_at)}
                         </small>
                       </>
                     ) : (
@@ -154,11 +155,13 @@ export function PlatformWorkspace({ onChanged }: { onChanged: () => void }) {
                   </td>
                   <td>
                     <button
-                      className="text-button"
+                      type="button"
+                      className="platform-action"
                       disabled={loading}
                       onClick={() => setSelected(item.platform)}
                     >
-                      配置 / 试运行
+                      <Settings2 size={14} />
+                      配置与试运行
                     </button>
                   </td>
                 </tr>

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Clock, Copy, Pencil, Plus, Trash2 } from 'lucide-react';
 import { errorMessage } from '../../api/client';
+import { formatTime } from '../../format';
 import { instancesApi, type OrganizationInstance } from '../../api/instances';
 import { schedulesApi, type ScheduledTask } from '../../api/schedules';
 import { workspacesApi, type Workspace } from '../../api/workspaces';
@@ -141,9 +142,7 @@ export function SchedulesPage() {
               <span className={`last-status ${task.last_status || 'none'}`}>
                 {lastLabels[task.last_status] ?? task.last_status}
               </span>
-              {task.last_run_at && (
-                <small>{new Date(task.last_run_at).toLocaleString('zh-CN')}</small>
-              )}
+              {task.last_run_at && <small>{formatTime(task.last_run_at)}</small>}
               {task.last_message && <small className="last-message">{task.last_message}</small>}
             </div>
             <div className="schedule-actions">

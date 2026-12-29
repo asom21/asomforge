@@ -9,7 +9,9 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { errorMessage } from '../../api/client';
+import { formatTime } from '../../format';
 import { inboxApi, type InboxItem } from '../../api/inbox';
+import { SkeletonRows } from '../../components/SkeletonRows';
 
 const kindLabels: Record<string, string> = {
   request: '等待回答',
@@ -125,7 +127,7 @@ export function InboxPage({ onOpenRun }: { onOpenRun: (item: InboxItem) => void 
                 {[
                   item.workspace_name || item.workspace_id,
                   item.node_name,
-                  new Date(item.created_at).toLocaleString('zh-CN'),
+                  formatTime(item.created_at),
                 ]
                   .filter(Boolean)
                   .join(' · ')}
@@ -141,8 +143,8 @@ export function InboxPage({ onOpenRun }: { onOpenRun: (item: InboxItem) => void 
           </div>
         )}
         {loading && !items.length && (
-          <div className="panel-empty">
-            <p>正在读取收件箱…</p>
+          <div className="inbox-loading">
+            <SkeletonRows rows={3} />
           </div>
         )}
       </div>

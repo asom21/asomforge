@@ -3,7 +3,7 @@ import { jsonRequest, request, responseError } from './client';
 import type { components } from './schema';
 
 export type Run = components['schemas']['Run'];
-export type RunCreate = components['schemas']['RunCreate'];
+type RunCreate = components['schemas']['RunCreate'];
 export type RunSummary = components['schemas']['RunSummary'];
 export type RunDetail = components['schemas']['RunDetail'];
 export type Conversation = components['schemas']['Conversation'];
@@ -11,9 +11,9 @@ export type ConversationDetail = components['schemas']['ConversationDetail'];
 export type NodeRun = components['schemas']['NodeRun'];
 export type Handoff = components['schemas']['Handoff'];
 export type Attempt = components['schemas']['Attempt'];
-export type RuntimeRequest = components['schemas']['RuntimeRequest'];
+type RuntimeRequest = components['schemas']['RuntimeRequest'];
 export type AnswerRequest = components['schemas']['AnswerRequest'];
-export type ReviewRequest = components['schemas']['ReviewRequest'];
+type ReviewRequest = components['schemas']['ReviewRequest'];
 export type RunMessage = components['schemas']['Message'];
 export type Artifact = components['schemas']['Artifact'];
 export interface RunEvent {
@@ -25,7 +25,7 @@ export interface RunEvent {
   created_at?: string;
 }
 
-export type RunFilters = { instanceId?: string; workspaceId?: string };
+type RunFilters = { instanceId?: string; workspaceId?: string };
 
 function queryString(filters: RunFilters): string {
   const params = new URLSearchParams();

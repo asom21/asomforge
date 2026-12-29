@@ -1,9 +1,10 @@
-// 创建或编辑项目工作区，登记本地目录。
+// 创建或编辑项目工作区，登记本地目录并支持桌面端选择文件夹。
 import { useEffect, useState, type FormEvent } from 'react';
-import { Check, X } from 'lucide-react';
+import { Check, FolderOpen, X } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { workspacesApi, type Workspace } from '../../api/workspaces';
 import { Modal } from '../../components/Modal';
+import { selectDirectory, useDesktopAvailable } from '../../desktop';
 
 export function WorkspaceDialog({
   workspace,
@@ -14,8 +15,10 @@ export function WorkspaceDialog({
   onSaved: (workspace: Workspace) => void;
   onClose: () => void;
 }) {
+  const desktop = useDesktopAvailable();
   const [name, setName] = useState(workspace?.name ?? '');
   const [rootPath, setRootPath] = useState(workspace?.root_path ?? '');
+  const [picking, setPicking] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -24,6 +27,16 @@ export function WorkspaceDialog({
     setRootPath(workspace?.root_path ?? '');
     setError('');
   }, [workspace]);
+
+  async function pickDirectory() {
+    setPicking(true);
+    try {
+      const picked = await selectDirectory(rootPath);
+      if (picked) setRootPath(picked);
+    } finally {
+      setPicking(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,18 +82,32 @@ export function WorkspaceDialog({
               placeholder="例如：AsomForge"
             />
           </label>
-          <label className="wf-field">
+          <div className="wf-field">
             <span>项目目录</span>
-            <input
-              value={rootPath}
-              onChange={(event) => setRootPath(event.target.value)}
-              placeholder="本地项目目录的绝对路径"
-              spellCheck={false}
-            />
+            <div className="path-input-row">
+              <input
+                value={rootPath}
+                aria-label="项目目录"
+                onChange={(event) => setRootPath(event.target.value)}
+                placeholder="本地项目目录的绝对路径"
+                spellCheck={false}
+              />
+              {desktop && (
+                <button
+                  type="button"
+                  className="path-pick-button"
+                  onClick={() => void pickDirectory()}
+                  disabled={picking}
+                >
+                  <FolderOpen size={15} />
+                  {picking ? '选择中…' : '选择文件夹'}
+                </button>
+              )}
+            </div>
             <small>
               git 项目中每个组织实例会独占一个稳定 worktree 和分支；非 git 目录只能安装一个实例。
             </small>
-          </label>
+          </div>
           {error && (
             <div className="error-box" role="alert">
               {error}

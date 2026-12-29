@@ -9,6 +9,7 @@ import {
   type RunEvent,
 } from '../../api/runs';
 import { agentPalette, agentSeed } from '../../components/AgentAvatar';
+import { formatTime } from '../../format';
 import { FlowCanvas } from '../workflows/FlowCanvas';
 import { toRunEdges, toRunNodes, type EdgePulse } from '../workflows/model';
 import { AnswerDialog } from './AnswerDialog';
@@ -18,10 +19,6 @@ import { RunOverviewDialog } from './RunOverviewDialog';
 import { isActiveStatus, statusLabel } from './status';
 
 type NodeTab = 'conversation' | 'artifacts' | 'attempts';
-
-function timeLabel(value?: string | null) {
-  return value ? new Date(value).toLocaleString('zh-CN') : '—';
-}
 
 function eventText(event: RunEvent, detail: RunDetailData): string {
   const payload = event.payload as Record<string, unknown>;
@@ -269,7 +266,7 @@ export function RunCanvas({
           <span className="eyebrow">{organization?.name ?? '组织运行'}</span>
           <h1>{detail.run.title}</h1>
           <span className="run-time">
-            开始于 {timeLabel(detail.run.started_at)} · r{detail.run.organization_revision}
+            开始于 {formatTime(detail.run.started_at)} · r{detail.run.organization_revision}
           </span>
         </div>
         <div className="run-actions">

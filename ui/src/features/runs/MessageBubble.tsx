@@ -1,5 +1,5 @@
 // 渲染节点对话或独立聊天中的一条消息。
-export interface BubbleMessage {
+interface BubbleMessage {
   id: string;
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;

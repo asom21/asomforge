@@ -3,8 +3,8 @@ import { jsonRequest, request } from './client';
 import type { components } from './schema';
 
 export type OrganizationInstance = components['schemas']['OrganizationInstance'];
-export type InstanceDraft = components['schemas']['InstanceDraft'];
-export type InstanceUpgrade = components['schemas']['InstanceUpgrade'];
+type InstanceDraft = components['schemas']['InstanceDraft'];
+type InstanceUpgrade = components['schemas']['InstanceUpgrade'];
 
 const path = (id?: string) => `/api/instances${id ? `/${id}` : ''}`;
 

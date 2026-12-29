@@ -4,9 +4,8 @@ import type { components } from './schema';
 
 export type Conversation = components['schemas']['Conversation'];
 export type ChatDetail = components['schemas']['ChatDetail'];
-export type ChatMessage = components['schemas']['ChatMessage'];
 export type ChatRequest = components['schemas']['ChatRequest'];
-export type ChatTurn = components['schemas']['ChatTurn'];
+type ChatTurn = components['schemas']['ChatTurn'];
 export type AnswerRequest = components['schemas']['AnswerRequest'];
 
 type ChatCreate = components['schemas']['ChatCreate'];

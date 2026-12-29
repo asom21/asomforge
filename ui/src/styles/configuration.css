@@ -1,142 +1,10 @@
 /* 定义中性色配置导航、筛选栏、资源表格和分页的响应式布局。 */
-.app-shell {
-  display: flex;
-  min-height: 100dvh;
-}
-.sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
-  width: 240px;
-  display: flex;
-  flex-direction: column;
-  padding: 26px 16px 20px;
-  border-right: 1px solid var(--line);
-  background: var(--sidebar);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 8px 30px;
-}
-.brand img {
-  width: 34px;
-  height: 34px;
-}
-.brand > span {
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.4px;
-}
-.brand small {
-  display: block;
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 400;
-  letter-spacing: 0.4px;
-  color: var(--muted);
-}
-.nav-section-label {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 10px 12px;
-  color: var(--muted);
-  font-size: 12px;
-}
-.sidebar nav {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.sidebar nav button {
-  position: relative;
-  justify-content: flex-start;
-  width: 100%;
-  min-height: 42px;
-  gap: 12px;
-  padding: 10px 13px;
-  border: 0;
-  background: transparent;
-}
-.sidebar nav button:hover {
-  background: var(--hover);
-}
-.sidebar nav button.active {
-  color: var(--text);
-  background: var(--accent-soft);
-  font-weight: 600;
-}
-.sidebar nav small {
-  margin-left: auto;
-  font-size: 11px;
-  color: var(--muted);
-  font-weight: 400;
-}
-.sidebar-bottom {
-  margin-top: auto;
-  padding: 24px 10px 0;
-  color: var(--muted);
-  font-size: 12px;
-}
-.sidebar-bottom > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 7px;
-}
-.sidebar-bottom > small {
-  font-size: 11px;
-}
-.connection-dot {
-  display: inline-block;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--success);
-}
-.connection-dot.offline {
-  background: var(--warning);
-}
-.version-label {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-  font-size: 11px;
-}
-.workspace {
-  margin-left: 240px;
-  width: calc(100% - 240px);
-  min-width: 0;
-}
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
-  padding: 0 26px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-.breadcrumbs {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.breadcrumbs strong {
-  color: var(--text);
-  font-weight: 500;
-}
 .theme-toggle {
   min-height: 32px;
   padding: 5px 9px;
   border-color: transparent;
   background: transparent;
-  font-size: 12px;
+  font-size: 13px;
 }
 .configuration-main {
   padding: 24px;
@@ -147,7 +15,7 @@
 .page-heading p {
   margin-top: 7px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .page-error {
   margin-bottom: 16px;
@@ -176,7 +44,7 @@
   flex-direction: column;
   gap: 7px;
   color: var(--secondary);
-  font-size: 12px;
+  font-size: 13px;
   min-width: 130px;
 }
 .filter-keyword {
@@ -186,7 +54,7 @@
 .filter-field select {
   width: 100%;
   height: 36px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .filter-actions,
 .management-actions {
@@ -195,7 +63,7 @@
   align-items: center;
 }
 .filter-bar button {
-  font-size: 13px;
+  font-size: 14px;
 }
 .management-actions {
   margin-left: auto;
@@ -209,7 +77,7 @@
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
-  font-size: 13px;
+  font-size: 14px;
 }
 .resource-table th {
   height: 44px;
@@ -217,7 +85,7 @@
   border-block: 1px solid var(--line);
   background: var(--surface-subtle);
   color: var(--secondary);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 500;
   white-space: nowrap;
 }
@@ -233,6 +101,9 @@
 }
 .resource-table tbody tr:hover {
   background: var(--hover);
+}
+.resource-table tbody tr {
+  transition: background-color var(--dur-fast) ease;
 }
 .resource-table td strong {
   color: var(--text);
@@ -262,7 +133,7 @@
   border-radius: 2px;
   background: transparent;
   color: var(--text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 550;
 }
 .name-link:hover {
@@ -284,10 +155,10 @@
   white-space: nowrap;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .date-cell {
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 .table-actions {
@@ -298,7 +169,7 @@
 .table-actions .text-button {
   padding: 4px 2px;
   min-height: 32px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .delete-button {
   color: var(--danger);
@@ -313,6 +184,9 @@
   border-radius: 12px;
   background: var(--muted);
   vertical-align: middle;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
 }
 .enable-switch > span {
   position: absolute;
@@ -322,7 +196,7 @@
   height: 14px;
   border-radius: 50%;
   background: var(--surface);
-  transition: transform 160ms ease;
+  transition: transform 200ms var(--ease-spring);
 }
 .enable-switch.on {
   background: var(--accent);
@@ -336,14 +210,14 @@
 }
 .switch-label {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: 13px;
   vertical-align: middle;
 }
 .status {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
   color: var(--muted);
 }
@@ -371,7 +245,8 @@
   min-height: 260px;
   padding: 32px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
+  animation: surface-in 220ms var(--ease-out);
 }
 .table-empty > svg {
   color: var(--accent);
@@ -379,7 +254,7 @@
 }
 .table-empty button {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .plugin-placeholder {
   display: flex;
@@ -403,7 +278,7 @@
 .plugin-placeholder p {
   max-width: 460px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.7;
 }
 .table-pagination {
@@ -416,7 +291,7 @@
   padding: 14px 20px;
   border-top: 1px solid var(--line);
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .table-pagination > div {
   display: flex;
@@ -425,7 +300,7 @@
 }
 .table-pagination select {
   padding: 5px 8px;
-  font-size: 12px;
+  font-size: 13px;
 }
 .table-pagination .icon-button {
   min-height: 30px;
@@ -447,40 +322,6 @@
   }
 }
 @media (max-width: 760px) {
-  .sidebar {
-    width: 70px;
-    padding: 20px 8px;
-  }
-  .brand {
-    justify-content: center;
-    padding: 0 0 26px;
-  }
-  .brand > span,
-  .nav-section-label,
-  .sidebar nav span,
-  .sidebar nav small,
-  .sidebar-bottom {
-    display: none;
-  }
-  .sidebar nav button {
-    justify-content: center;
-    padding: 12px;
-    min-height: 44px;
-  }
-  .sidebar nav button.active::before {
-    left: -2px;
-  }
-  .workspace {
-    margin-left: 70px;
-    width: calc(100% - 70px);
-  }
-  .topbar {
-    padding: 0 16px;
-    height: 56px;
-  }
-  .theme-toggle span {
-    display: none;
-  }
   .configuration-main {
     padding: 20px 16px;
   }

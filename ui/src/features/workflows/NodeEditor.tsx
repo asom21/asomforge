@@ -2,6 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Check, Trash2, X } from 'lucide-react';
 import type { AgentProfile } from '../../api/agents';
+import { ORGANIZATION_PLATFORM } from './model';
 import type { Resource } from '../../api/client';
 import type { PlatformSettings } from '../../api/platforms';
 import type { AgentNode } from '../../api/organizations';
@@ -31,9 +32,9 @@ export function NodeEditor({
   }, [node]);
 
   const update = (patch: Partial<AgentNode>) => setDraft({ ...draft, ...patch });
-  const claudeProfiles = agents.filter((item) => item.platform === 'claude_code');
+  const claudeProfiles = agents.filter((item) => item.platform === ORGANIZATION_PLATFORM);
   const profile = agents.find((item) => item.id === draft.profile_id);
-  const models = platforms.find((item) => item.platform === 'claude_code')?.models ?? [];
+  const models = platforms.find((item) => item.platform === ORGANIZATION_PLATFORM)?.models ?? [];
   const listId = `node-models-${draft.id}`;
   const toggleSkill = (id: string) => {
     const current = draft.skill_ids ?? [];
@@ -44,13 +45,13 @@ export function NodeEditor({
 
   function selectProfile(profileId: string) {
     if (profileId) {
-      update({ profile_id: profileId, platform: 'claude_code' });
+      update({ profile_id: profileId, platform: ORGANIZATION_PLATFORM });
       return;
     }
     const current = agents.find((item) => item.id === draft.profile_id);
     update({
       profile_id: '',
-      platform: 'claude_code',
+      platform: ORGANIZATION_PLATFORM,
       prompt: current?.prompt ?? draft.prompt,
       model: current?.model ?? draft.model,
       skill_ids: current?.skill_ids ?? draft.skill_ids,
@@ -61,7 +62,7 @@ export function NodeEditor({
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onApply({ ...draft, platform: 'claude_code', name: draft.name.trim() || '未命名节点' });
+    onApply({ ...draft, platform: ORGANIZATION_PLATFORM, name: draft.name.trim() || '未命名节点' });
   }
 
   return (

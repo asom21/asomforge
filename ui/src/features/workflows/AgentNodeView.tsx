@@ -1,5 +1,6 @@
 // 渲染画布上的 Agent 成员卡片，展示渐变头像、角色、运行状态与缩放控制。
 import { Handle, NodeResizeControl, Position, type Node, type NodeProps } from '@xyflow/react';
+import { platformNames } from '../configuration/catalog';
 import { AgentAvatar, agentSeed } from '../../components/AgentAvatar';
 import { nodeStatusLabels, type AgentNodeData } from './model';
 
@@ -82,7 +83,7 @@ export function AgentNodeView({ data, selected }: NodeProps<Node<AgentNodeData>>
             </span>
           )}
           {latestVisitNo > 1 && <span className="node-chip">第 {latestVisitNo} 次</span>}
-          <span className="node-chip">{node.platform === 'claude_code' ? 'Claude' : 'Codex'}</span>
+          <span className="node-chip">{platformNames[node.platform]}</span>
           {node.completion_mode === 'confirm' && <span className="node-chip">需验收</span>}
         </div>
       </div>

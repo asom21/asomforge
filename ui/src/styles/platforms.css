@@ -6,10 +6,10 @@
   gap: 16px;
   padding: 20px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 .platform-toolbar button {
-  font-size: 13px;
+  font-size: 14px;
 }
 .platform-table th:first-child {
   width: 22%;
@@ -21,10 +21,23 @@
   width: 21%;
 }
 .platform-table .actions-column {
-  width: 150px;
+  width: 180px;
 }
 .platform-table td {
   height: 90px;
+}
+.platform-action {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.platform-action svg {
+  color: var(--muted);
+  transition: color 160ms;
+}
+.platform-action:hover:not(:disabled) svg {
+  color: var(--text);
 }
 .platform-dialog {
   width: 760px;
@@ -58,7 +71,7 @@
   align-self: center;
 }
 .platform-detection strong {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -66,10 +79,10 @@
   display: block;
   margin-top: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .platform-detection button {
-  font-size: 12px;
+  font-size: 13px;
   padding: 5px 9px;
   min-height: 30px;
 }
@@ -79,7 +92,7 @@
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 12px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .platform-model-summary strong {
@@ -104,7 +117,7 @@
 }
 .platform-test-result strong {
   display: block;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -112,7 +125,7 @@
   display: block;
   margin-top: 5px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   overflow-wrap: anywhere;
 }
 .platform-test-result.passed {
@@ -135,7 +148,7 @@
   }
   .platform-toolbar p {
     max-width: 150px;
-    font-size: 12px;
+    font-size: 13px;
   }
   .platform-detection {
     flex-wrap: wrap;

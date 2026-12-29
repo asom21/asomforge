@@ -1,6 +1,7 @@
 // 定义配置分类、平台名称和资源摘要的展示规则。
 import { BookOpen, MessageSquareText, Puzzle, Terminal, type LucideIcon } from 'lucide-react';
 import type { Category, Resource } from '../../api/client';
+import type { PlatformId } from '../../api/platforms';
 
 export const categories = [
   {
@@ -33,7 +34,7 @@ export const categories = [
   },
 ] satisfies { key: Category; title: string; subtitle: string; icon: LucideIcon; hint: string }[];
 
-export const platformNames: Record<string, string> = {
+export const platformNames: Record<PlatformId, string> = {
   claude_code: 'Claude Code',
   codex: 'Codex',
 };

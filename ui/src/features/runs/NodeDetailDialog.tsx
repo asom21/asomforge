@@ -1,7 +1,18 @@
 // 以弹窗查看单个节点访问的对话、产物、尝试、交接与验收操作。
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, CircleAlert, FileText, PencilLine, RotateCcw, X } from 'lucide-react';
-import { errorMessage } from '../../api/client';
+import {
+  ArrowRight,
+  Check,
+  CircleAlert,
+  FileText,
+  FolderOpen,
+  PencilLine,
+  RotateCcw,
+  X,
+} from 'lucide-react';
+import { api, errorMessage } from '../../api/client';
+import { artifactDirectory, openInExplorer, useDesktopAvailable } from '../../desktop';
+import { formatTime } from '../../format';
 import {
   runsApi,
   type Artifact,
@@ -38,6 +49,8 @@ export function NodeDetailDialog({
   const [reviewError, setReviewError] = useState('');
   const [threadMessages, setThreadMessages] = useState<RunMessage[] | null>(null);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [openingArtifacts, setOpeningArtifacts] = useState(false);
+  const desktop = useDesktopAvailable();
 
   useEffect(() => {
     setSelectedId(nodeRunId);
@@ -89,6 +102,23 @@ export function NodeDetailDialog({
       setPreview({ id: artifact.id, content });
     } catch (reason) {
       setError(errorMessage(reason));
+    }
+  }
+
+  async function openArtifactDirectory() {
+    const first = artifacts[0];
+    if (!first || openingArtifacts) return;
+    setOpeningArtifacts(true);
+    setError('');
+    try {
+      const catalog = await api.catalog();
+      const directory = artifactDirectory(catalog.data_directory, first.path);
+      const ok = await openInExplorer(directory);
+      if (!ok) setError('无法打开产物目录，目录可能已被移动或删除');
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setOpeningArtifacts(false);
     }
   }
 
@@ -351,6 +381,18 @@ export function NodeDetailDialog({
         )}
         {tab === 'artifacts' && (
           <section className="artifact-block">
+            {desktop && !!artifacts.length && (
+              <div className="artifact-actions">
+                <button
+                  type="button"
+                  disabled={openingArtifacts}
+                  onClick={() => void openArtifactDirectory()}
+                >
+                  <FolderOpen size={14} />
+                  {openingArtifacts ? '打开中…' : '打开产物目录'}
+                </button>
+              </div>
+            )}
             {artifacts.map((artifact) => (
               <button
                 key={artifact.id}
@@ -435,9 +477,7 @@ function AttemptRow({ attempt }: { attempt: Attempt }) {
     <div className="attempt-row">
       <strong>尝试 {attempt.attempt_no}</strong>
       <span className={`status-pill ${attempt.status}`}>{statusLabel(attempt.status)}</span>
-      <small>
-        {attempt.started_at ? new Date(attempt.started_at).toLocaleString('zh-CN') : '—'}
-      </small>
+      <small>{formatTime(attempt.started_at)}</small>
       {attempt.error && <span className="attempt-error">{attempt.error}</span>}
     </div>
   );

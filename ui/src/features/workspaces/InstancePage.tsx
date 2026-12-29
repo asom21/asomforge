@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowUpCircle,
   CircleAlert,
+  FolderOpen,
   GitBranch,
   Play,
   RefreshCw,
@@ -11,6 +12,8 @@ import {
 } from 'lucide-react';
 import type { AgentProfile } from '../../api/agents';
 import { errorMessage } from '../../api/client';
+import { openInExplorer, useDesktopAvailable } from '../../desktop';
+import { formatTime } from '../../format';
 import { instancesApi, type OrganizationInstance } from '../../api/instances';
 import type { AgentCard, AgentNode, Organization } from '../../api/organizations';
 import {
@@ -54,6 +57,7 @@ export function InstancePage({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [threadNode, setThreadNode] = useState<AgentNode | null>(null);
+  const desktop = useDesktopAvailable();
   const snapshot = instance.organization_snapshot ?? organization;
   const nodes = snapshot?.nodes ?? [];
   const cards = new Map<string, AgentCard>(
@@ -180,6 +184,13 @@ export function InstancePage({
     }
   }
 
+  async function openWorktree() {
+    setError('');
+    setNotice('');
+    const ok = await openInExplorer(instance.worktree_path);
+    if (!ok) setError('无法打开目录，目录可能已被移动或删除');
+  }
+
   const visitsByNode = new Map<string, NodeRun[]>();
   for (const visit of latestDetail?.nodes ?? []) {
     visitsByNode.set(visit.node_id, [...(visitsByNode.get(visit.node_id) ?? []), visit]);
@@ -253,6 +264,16 @@ export function InstancePage({
           {instance.worktree_kind === 'worktree' ? instance.worktree_branch : '共享目录（非 git）'}
         </span>
         <code>{instance.worktree_path}</code>
+        {desktop && (
+          <button
+            type="button"
+            className="worktree-open-button"
+            onClick={() => void openWorktree()}
+          >
+            <FolderOpen size={13} />
+            在资源管理器中打开
+          </button>
+        )}
       </section>
 
       <div className="instance-layout">
@@ -320,7 +341,7 @@ export function InstancePage({
                   {run.visit_count} 次激活 · {run.handoff_count} 次交接
                 </span>
                 <span className={`status-pill ${run.status}`}>{statusLabel(run.status)}</span>
-                <small>{new Date(run.created_at).toLocaleString('zh-CN')}</small>
+                <small>{formatTime(run.created_at)}</small>
               </button>
             ))}
             {!runs.length && (

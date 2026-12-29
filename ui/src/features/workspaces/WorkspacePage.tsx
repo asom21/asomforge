@@ -76,9 +76,7 @@ export function WorkspacePage() {
   }, [load]);
 
   const hasActiveRuns = runs.some((run) => isActiveStatus(run.status));
-  const hasActiveChats = chats.some(
-    (chat) => chat.status === 'running' || chat.status === 'waiting_input',
-  );
+  const hasActiveChats = chats.some((chat) => isActiveStatus(chat.status));
 
   useEffect(() => {
     if (!hasActiveRuns && !hasActiveChats) return;

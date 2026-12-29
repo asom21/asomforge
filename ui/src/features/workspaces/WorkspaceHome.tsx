@@ -16,6 +16,7 @@ import type { Organization } from '../../api/organizations';
 import type { RunSummary } from '../../api/runs';
 import type { Workspace } from '../../api/workspaces';
 import { AgentAvatar, agentSeed } from '../../components/AgentAvatar';
+import { formatTime } from '../../format';
 import { isBusyStatus, statusLabel } from '../runs/status';
 
 export function WorkspaceHome({
@@ -180,7 +181,7 @@ export function WorkspaceHome({
                 <i className={`run-dot ${run.status}`} />
                 <span className="project-run-title">{run.title}</span>
                 <span className="status-pill">{statusLabel(run.status)}</span>
-                <small>{new Date(run.created_at).toLocaleString('zh-CN')}</small>
+                <small>{formatTime(run.created_at)}</small>
               </button>
             ))}
             {!recentRuns.length && (

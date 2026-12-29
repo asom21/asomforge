@@ -11,6 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Kind, Resource } from '../../api/client';
+import { formatDate } from '../../format';
 import { summary } from './catalog';
 
 export function ResourceList({
@@ -176,11 +177,7 @@ export function ResourceList({
                     </button>
                     <span className="switch-label">{resource.enabled ? '已启用' : '已停用'}</span>
                   </td>
-                  <td className="date-cell">
-                    {resource.updated_at
-                      ? new Date(resource.updated_at).toLocaleDateString('zh-CN')
-                      : '—'}
-                  </td>
+                  <td className="date-cell">{formatDate(resource.updated_at)}</td>
                   <td>
                     <div className="table-actions">
                       <button

@@ -3,7 +3,7 @@ import { jsonRequest, request } from './client';
 import type { components } from './schema';
 
 export type Workspace = components['schemas']['Workspace'];
-export type WorkspaceDraft = components['schemas']['WorkspaceDraft'];
+type WorkspaceDraft = components['schemas']['WorkspaceDraft'];
 
 const workspacePath = (id?: string) => `/api/workspaces${id ? `/${id}` : ''}`;
 

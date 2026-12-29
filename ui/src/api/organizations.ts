@@ -3,7 +3,7 @@ import { jsonRequest, request } from './client';
 import type { components } from './schema';
 
 export type Organization = components['schemas']['Organization'];
-export type OrganizationDraft = components['schemas']['OrganizationDraft'];
+type OrganizationDraft = components['schemas']['OrganizationDraft'];
 export type AgentNode = components['schemas']['AgentNode'];
 export type Edge = components['schemas']['Edge'];
 export type AgentCard = components['schemas']['AgentCard'];

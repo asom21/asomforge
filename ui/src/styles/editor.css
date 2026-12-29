@@ -17,11 +17,32 @@ dialog {
 dialog[open] {
   display: flex;
   flex-direction: column;
-  animation: surface-in 180ms ease-out;
+  animation: dialog-in 220ms var(--ease-out);
+}
+dialog[open]::backdrop {
+  animation: backdrop-in 200ms ease-out;
 }
 dialog::backdrop {
   background: var(--backdrop);
   backdrop-filter: blur(2px);
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 .modal-inner {
   display: flex;
@@ -44,7 +65,7 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .dialog-header .muted {
-  font-size: 12px;
+  font-size: 13px;
 }
 .dialog-body {
   padding: 22px 24px;
@@ -66,7 +87,7 @@ dialog::backdrop {
   gap: 10px;
 }
 .dialog-footer .muted {
-  font-size: 12px;
+  font-size: 13px;
 }
 .editor-dialog {
   width: 720px;
@@ -86,7 +107,7 @@ dialog::backdrop {
   gap: 8px;
   margin-bottom: 18px;
   color: var(--secondary);
-  font-size: 13px;
+  font-size: 14px;
 }
 .field > span {
   font-weight: 550;
@@ -98,13 +119,13 @@ dialog::backdrop {
   font-size: 14px;
 }
 .field .code-input {
-  font-size: 13px;
+  font-size: 14px;
   background: var(--surface-subtle);
   tab-size: 2;
 }
 .field small {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.6;
   font-weight: 400;
 }
@@ -120,7 +141,7 @@ dialog::backdrop {
   font-size: 14px;
 }
 .section-label .text-button {
-  font-size: 12px;
+  font-size: 13px;
 }
 .file-list {
   padding-top: 20px;
@@ -129,7 +150,7 @@ dialog::backdrop {
 }
 .file-list h3 {
   margin-bottom: 14px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .file-list > div {
   display: flex;
@@ -140,7 +161,7 @@ dialog::backdrop {
 }
 .file-list small {
   margin-left: auto;
-  font-size: 12px;
+  font-size: 13px;
 }
 .editor-dialog .error-box {
   margin-top: 20px;
@@ -157,7 +178,7 @@ dialog::backdrop {
   flex: 1;
   border: 0;
   background: transparent;
-  font-size: 13px;
+  font-size: 14px;
   color: var(--muted);
   min-height: 33px;
 }
@@ -186,17 +207,17 @@ dialog::backdrop {
 }
 .upload-zone p {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.8;
   max-width: 370px;
   margin: 12px 0 22px;
 }
 .upload-zone button {
-  font-size: 13px;
+  font-size: 14px;
 }
 .helper-note {
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.7;
   margin: 17px 0 5px;
 }
@@ -211,11 +232,11 @@ dialog::backdrop {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 3px;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 .selected-files small {
-  font-size: 12px;
+  font-size: 13px;
   white-space: nowrap;
 }
 .import-preview {
@@ -239,19 +260,19 @@ dialog::backdrop {
   overflow-wrap: anywhere;
 }
 .import-preview p {
-  font-size: 12px;
+  font-size: 13px;
   margin-top: 9px;
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
 .import-preview small {
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
   display: block;
   margin-top: 8px;
 }
 .tag {
-  font-size: 12px;
+  font-size: 13px;
   background: var(--accent-soft);
   color: var(--accent);
   padding: 3px 6px;
@@ -288,7 +309,7 @@ dialog::backdrop {
     gap: 10px;
   }
   .dialog-footer button {
-    font-size: 13px;
+    font-size: 14px;
   }
 }
 
@@ -316,7 +337,7 @@ dialog::backdrop {
   gap: 8px;
   margin-bottom: 18px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
 }
 .prompt-variable-preview code {
   padding: 3px 6px;

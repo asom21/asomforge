@@ -5,6 +5,7 @@ import type { AgentProfile } from '../../api/agents';
 import { chatsApi, type Conversation } from '../../api/chats';
 import { errorMessage } from '../../api/client';
 import { Modal } from '../../components/Modal';
+import { platformNames } from '../configuration/catalog';
 
 export function NewChatDialog({
   agents,
@@ -65,7 +66,7 @@ export function NewChatDialog({
             >
               {agents.map((agent) => (
                 <option key={agent.id} value={agent.id}>
-                  {agent.name} · {agent.platform === 'claude_code' ? 'Claude Code' : 'Codex'}
+                  {agent.name} · {platformNames[agent.platform]}
                 </option>
               ))}
             </select>

@@ -10,9 +10,7 @@ import {
 } from '../../api/chats';
 import { errorMessage } from '../../api/client';
 import { MessageBubble } from '../runs/MessageBubble';
-import { statusLabel } from '../runs/status';
-
-const ACTIVE_STATUSES = ['running', 'waiting_input'];
+import { isActiveStatus, statusLabel } from '../runs/status';
 
 export function ChatPage({
   conversation,
@@ -54,7 +52,7 @@ export function ChatPage({
 
   const turns = detail?.turns ?? [];
   const status = turns.at(-1)?.status ?? '';
-  const active = ACTIVE_STATUSES.includes(status);
+  const active = isActiveStatus(status);
   const pending = detail?.pending_request ?? null;
 
   useEffect(() => {
