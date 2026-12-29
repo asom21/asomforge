@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from desktop_helpers import RecordingStateStore, set_home
 
 from asomforge.desktop.bridge import (
     DesktopBridge,
@@ -51,24 +52,6 @@ def layout(tmp_path: Path) -> Layout:
         outside=outside,
         missing=data_root / "missing",
     )
-
-
-def set_home(monkeypatch, home: Path) -> None:
-    """把用户主目录环境变量指向指定目录，供 expanduser 展开波浪号。"""
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-
-
-class RecordingStateStore(StateStore):
-    """在真实状态存储上记录已保存的状态快照供断言。"""
-
-    def __init__(self, data_root: Path):
-        super().__init__(data_root)
-        self.saved: list[DesktopState] = []
-
-    def save(self, state: DesktopState) -> None:
-        self.saved.append(state)
-        super().save(state)
 
 
 class FakeDesktopHost:

@@ -11,6 +11,7 @@ from typing import Any
 import pytest
 
 from asomforge.desktop import diagnostics, runtime, tray
+from asomforge.desktop import paths as desktop_paths
 from asomforge.desktop import window as window_module
 from asomforge.desktop.bridge import DesktopBridge
 from asomforge.desktop.contracts import DesktopState, WindowBounds
@@ -33,7 +34,6 @@ def test_parse_args_defaults_to_current_directory_and_port():
     assert options.workspace_dir is None
     assert options.ui_dir is None
     assert options.autostart is False
-    assert options.preferred_port == DEFAULT_PORT
 
 
 def test_parse_args_reads_all_flags(tmp_path):
@@ -104,7 +104,7 @@ def test_icon_path_dev_layout_returns_existing_file(monkeypatch, tmp_path):
     expected.write_bytes(b"ico")
     monkeypatch.delattr(sys, "frozen", raising=False)
     monkeypatch.delattr(sys, "_MEIPASS", raising=False)
-    monkeypatch.setattr(runtime, "__file__", str(fake_file))
+    monkeypatch.setattr(desktop_paths, "__file__", str(fake_file))
     assert runtime.icon_path() == expected
 
 
@@ -112,7 +112,7 @@ def test_icon_path_dev_layout_returns_none_when_file_missing(monkeypatch, tmp_pa
     fake_file = tmp_path / "server" / "src" / "asomforge" / "desktop" / "runtime.py"
     monkeypatch.delattr(sys, "frozen", raising=False)
     monkeypatch.delattr(sys, "_MEIPASS", raising=False)
-    monkeypatch.setattr(runtime, "__file__", str(fake_file))
+    monkeypatch.setattr(desktop_paths, "__file__", str(fake_file))
     assert runtime.icon_path() is None
 
 
@@ -867,7 +867,6 @@ def record_window_flow(harness: Harness, autostart: bool) -> list[str]:
         checks.append("notify")
 
         tray_options["on_quit"]()
-        assert harness.trays[0].stopped == 1
         assert "destroy" in window.calls
         assert visible_get() is True
         checks.append("quit")
@@ -975,7 +974,7 @@ def test_run_desktop_orchestrates_window_tray_and_cleanup(harness, autostart):
 
     fake_tray = harness.trays[0]
     assert fake_tray.started == 1
-    assert fake_tray.stopped == 2
+    assert fake_tray.stopped == 1
     assert set(fake_tray.options) == {
         "icon_path",
         "on_toggle",
@@ -1085,9 +1084,7 @@ def test_run_desktop_restores_saved_window_bounds_and_uses_icon(harness):
         harness.trays[0].options["on_quit"]()
 
     harness.webview.driver = driver
-    code = runtime.run_desktop(
-        harness.options(workspace_dir=harness.data_dir, preferred_port=18888)
-    )
+    code = runtime.run_desktop(harness.options(workspace_dir=harness.data_dir))
 
     assert code == 0
     window = harness.webview.windows[0]
@@ -1095,7 +1092,7 @@ def test_run_desktop_restores_saved_window_bounds_and_uses_icon(harness):
     assert (window.kwargs["width"], window.kwargs["height"]) == (1100, 720)
     assert harness.webview.start_kwargs[0]["icon"] == str(icon_file)
     assert harness.trays[0].options["icon_path"] == icon_file
-    assert harness.port_calls == [18888]
+    assert harness.port_calls == [DEFAULT_PORT]
     assert harness.app_calls[0]["args"] == (harness.resolved_data_dir, harness.data_dir)
 
 

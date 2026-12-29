@@ -99,12 +99,13 @@ class BackendServer:
         server.run(sockets=[self._sock])
 
     def wait_ready(self, timeout: float = 30.0, probe: Callable[[str], bool] | None = None) -> bool:
-        """轮询健康检查地址直到返回 200 或超时，返回后端是否已就绪。"""
+        """等待 uvicorn 完成启动并轮询健康检查地址，返回后端是否已就绪。"""
         url = f"http://127.0.0.1:{self.port}{HEALTH_PATH}"
         check = probe or _probe_health
         deadline = time.monotonic() + timeout
         while True:
-            if check(url):
+            # uvicorn 完成启动流程前先等其 started 标志，避免反复发起无效的健康探测。
+            if (self._server is None or self._server.started) and check(url):
                 return True
             if time.monotonic() >= deadline:
                 return False

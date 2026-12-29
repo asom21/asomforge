@@ -30,19 +30,11 @@ STDERR_DRAIN_TIMEOUT = 1.0
 RAW_SNIPPET_LIMIT = 200
 
 
-def _environment(overrides: dict[str, str] | None) -> dict[str, str]:
-    """构造子进程环境：去掉 CLAUDECODE，写入 SDK 入口标记并叠加覆盖项。"""
+def _environment() -> dict[str, str]:
+    """构造子进程环境：去掉 CLAUDECODE 并写入 SDK 入口标记。"""
     env = {key: value for key, value in os.environ.items() if key.upper() != "CLAUDECODE"}
     env["CLAUDE_CODE_ENTRYPOINT"] = "sdk-py"
-    if overrides:
-        env.update(overrides)
     return env
-
-
-def _consume_exception(future: asyncio.Future[dict]) -> None:
-    """读取已完成 future 的异常，避免无人等待的异常触发未检索告警。"""
-    if not future.cancelled():
-        future.exception()
 
 
 class ClaudeCliSession:
@@ -55,7 +47,6 @@ class ClaudeCliSession:
         options: CliOptions,
         permission_handler: PermissionHandler | None = None,
         handoff: HandoffCall | None = None,
-        env: dict[str, str] | None = None,
         initialize_timeout: float = 60.0,
     ) -> None:
         """保存启动参数并初始化待应答请求、帧队列与清理状态。"""
@@ -64,7 +55,6 @@ class ClaudeCliSession:
         self.options = options
         self.permission_handler = permission_handler
         self.handoff = handoff
-        self.env = env
         self.initialize_timeout = initialize_timeout
         self.process: asyncio.subprocess.Process | None = None
         self._write_lock = asyncio.Lock()
@@ -86,7 +76,7 @@ class ClaudeCliSession:
         self.process = await asyncio.create_subprocess_exec(
             *command,
             cwd=self.cwd,
-            env=_environment(self.env),
+            env=_environment(),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -100,7 +90,6 @@ class ClaudeCliSession:
         """发送 initialize 控制请求并等待 CLI 返回初始化结果。"""
         request_id = self._next_request_id()
         future: asyncio.Future[dict] = asyncio.get_running_loop().create_future()
-        future.add_done_callback(_consume_exception)
         self._pending[request_id] = future
         try:
             await self._write(initialize_request(request_id, self.options.skills))

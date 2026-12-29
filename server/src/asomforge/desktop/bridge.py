@@ -1,6 +1,5 @@
 # 暴露给桌面前端窗口的桥接接口：目录选择、白名单内打开目录、通知与开机自启。
 # @author tianjun
-import os
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -31,19 +30,9 @@ def is_allowed_directory(path: str | None, roots: Sequence[Path]) -> Path | None
         return None
     resolved = candidate.resolve()
     for root in roots:
-        if _is_within(resolved, root.expanduser().resolve()):
+        if resolved.is_relative_to(root.expanduser().resolve()):
             return resolved
     return None
-
-
-def _is_within(resolved: Path, root: Path) -> bool:
-    """按平台大小写规则比较路径字符串，判断已解析路径是否位于根目录内。"""
-    resolved_key = os.path.normcase(str(resolved))
-    root_key = os.path.normcase(str(root))
-    if resolved_key == root_key:
-        return True
-    prefix = root_key if root_key.endswith(os.sep) else root_key + os.sep
-    return resolved_key.startswith(prefix)
 
 
 class DesktopBridge:

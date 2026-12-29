@@ -282,8 +282,6 @@ async def handle_mcp_message(
         return _jsonrpc_result(
             msg_id, {"content": [{"type": "text", "text": text}], "isError": is_error}
         )
-    if method.startswith("notifications/") and msg_id is None:
-        return None
     if msg_id is not None:
         return _jsonrpc_error(msg_id, -32601, f"Method not found: {method}")
     return None

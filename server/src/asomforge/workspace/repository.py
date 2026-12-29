@@ -1,5 +1,7 @@
-# 以本地 JSON 文件保存工作区登记信息。
+# 以本地 JSON 文件保存并读取工作区登记信息。
 # @author tianjun
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
@@ -34,6 +36,16 @@ class WorkspaceRepository:
             workspaces,
             key=lambda item: (item.id != DEFAULT_WORKSPACE_ID, -item.updated_at.timestamp()),
         )
+
+    def list_root_paths(self) -> list[str]:
+        """宽松读取全部登记工作区的目录路径，跳过无法解析的文件。"""
+        paths: list[str] = []
+        for path in sorted(self.directory.glob("*.json")):
+            try:
+                paths.append(self._read(path).root_path)
+            except ConfigurationError:
+                continue
+        return paths
 
     def get(self, workspace_id: str) -> Workspace:
         """按 ID 读取工作区。"""
@@ -70,6 +82,8 @@ class WorkspaceRepository:
         """读取并校验单个工作区文件。"""
         try:
             data = json.loads(path.read_text("utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("工作区文件必须是 JSON 对象")
             data.pop("mode", None)
             return Workspace.model_validate(data)
         except (ValueError, OSError) as error:

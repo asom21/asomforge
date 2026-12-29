@@ -20,10 +20,10 @@ from asomforge.desktop.contracts import (
 )
 from asomforge.desktop.diagnostics import configure_file_logging, report_fatal
 from asomforge.desktop.paths import (
-    DEFAULT_PORT,
     allowed_roots,
     resolve_data_directory,
     resolve_ui_directory,
+    resource_root,
 )
 from asomforge.desktop.singleinstance import WINDOW_TITLE, InstanceLock, focus_existing_window
 from asomforge.desktop.state import StateStore
@@ -36,13 +36,12 @@ logger = logging.getLogger(__name__)
 
 @dataclass
 class DesktopOptions:
-    """保存桌面应用启动参数：目录覆盖项、开机自启标志与偏好端口。"""
+    """保存桌面应用启动参数：目录覆盖项与开机自启标志。"""
 
     data_dir: Path | None = None
     workspace_dir: Path | None = None
     ui_dir: Path | None = None
     autostart: bool = False
-    preferred_port: int = DEFAULT_PORT
 
 
 def parse_args(argv: Sequence[str]) -> DesktopOptions:
@@ -65,12 +64,8 @@ def parse_args(argv: Sequence[str]) -> DesktopOptions:
 
 
 def icon_path() -> Path | None:
-    """返回桌面图标文件路径，冻结包与开发态分别定位，文件不存在时返回 None。"""
-    bundle_root = getattr(sys, "_MEIPASS", None)
-    if getattr(sys, "frozen", False) and bundle_root:
-        candidate = Path(bundle_root) / "desktop" / "asomforge.ico"
-    else:
-        candidate = Path(__file__).resolve().parents[4] / "desktop" / "asomforge.ico"
+    """返回桌面图标文件路径，文件不存在时返回 None。"""
+    candidate = resource_root() / "desktop" / "asomforge.ico"
     return candidate if candidate.is_file() else None
 
 
@@ -125,7 +120,7 @@ def _launch(options: DesktopOptions) -> int:
     controller: DesktopWindow | None = None
     try:
         state_store = StateStore(data_dir)
-        sock, port, state = load_or_save_port(state_store, options.preferred_port)
+        sock, port, state = load_or_save_port(state_store)
         app = create_app(data_dir, options.workspace_dir, ui_dir=ui_dir)
         backend = BackendServer(app, sock, port)
         backend.start()
@@ -155,9 +150,7 @@ def _launch(options: DesktopOptions) -> int:
 
         def tray_running() -> bool:
             """托盘对象创建后以其实时状态为准，创建前视为可用以免关闭窗口误退出。"""
-            if tray is None:
-                return True
-            return bool(getattr(tray, "running", True))
+            return tray is None or tray.running
 
         bridge = DesktopBridge(
             state_store=state_store,
@@ -190,13 +183,8 @@ def _launch(options: DesktopOptions) -> int:
         )
 
         def quit_app() -> None:
-            """标记退出并停止托盘、销毁主窗口以结束事件循环。"""
+            """标记退出并销毁主窗口以结束事件循环，托盘与后端由收尾流程停止。"""
             controller.begin_quit()
-            if tray is not None:
-                try:
-                    tray.stop()
-                except Exception:
-                    logger.exception("停止系统托盘失败")
             try:
                 controller.destroy()
             except Exception:
@@ -206,7 +194,7 @@ def _launch(options: DesktopOptions) -> int:
         tray = Tray(
             icon_path=tray_icon,
             on_toggle=controller.toggle,
-            on_open_data=lambda: os.startfile(str(data_dir)),
+            on_open_data=lambda: reveal(str(data_dir)),
             on_quit=quit_app,
             autostart_get=get_autostart,
             autostart_set=set_autostart,

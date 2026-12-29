@@ -47,16 +47,13 @@ class ClaudeSessionRunner:
             return AgentRunResult(status="failed", error=NOT_FOUND_MESSAGE)
         skill_names = stage_skills(context.platform, context.workspace_path, context.skill_files)
         approval = context.permission_mode == "approval"
+        ask_questions = context.allow_questions
         can_use_tool = None
-        if approval:
-            can_use_tool = (
-                self._permission_handler(ask)
-                if context.allow_questions
-                else self._approval_only(ask)
+        if approval or ask_questions:
+            can_use_tool = self._permission_handler(
+                ask, allow_questions=ask_questions, approve_tools=approval
             )
-        elif context.allow_questions:
-            can_use_tool = self._question_only(ask)
-        permission_mode = "default" if approval or context.allow_questions else "bypassPermissions"
+        permission_mode = "default" if approval or ask_questions else "bypassPermissions"
         handoff = self._handoff_handler(context) if context.propose_handoff is not None else None
         allowed = (HANDOFF_TOOL,) if handoff is not None else ()
 
@@ -227,39 +224,21 @@ class ClaudeSessionRunner:
         finally:
             await session.close()
 
-    def _permission_handler(self, ask: AskUser) -> PermissionHandler:
-        """同时处理 AskUserQuestion 与工具权限。"""
+    def _permission_handler(
+        self, ask: AskUser, *, allow_questions: bool, approve_tools: bool
+    ) -> PermissionHandler:
+        """按节点是否允许提问与是否逐项审批工具构造原生权限回调。"""
 
         async def handler(tool_name: str, input_data: dict, suggestions: list[dict]) -> dict:
-            """把原生请求交给平台界面回答，handoff 工具直接放行。"""
+            """统一分派 handoff、提问与工具权限请求。"""
             if tool_name == HANDOFF_TOOL:
                 return permission_allow(input_data)
             if tool_name == "AskUserQuestion":
-                return await self._ask_questions(ask, input_data)
-            return await self._ask_permission(ask, tool_name, input_data, suggestions)
-
-        return handler
-
-    def _approval_only(self, ask: AskUser) -> PermissionHandler:
-        """节点禁止提问时只转发工具权限，提问直接拒绝。"""
-
-        async def handler(tool_name: str, input_data: dict, suggestions: list[dict]) -> dict:
-            """拒绝提问并按权限模式处理其他工具。"""
-            if tool_name == HANDOFF_TOOL:
-                return permission_allow(input_data)
-            if tool_name == "AskUserQuestion":
+                if allow_questions:
+                    return await self._ask_questions(ask, input_data)
                 return permission_deny("该节点不允许向用户提问")
-            return await self._ask_permission(ask, tool_name, input_data, suggestions)
-
-        return handler
-
-    def _question_only(self, ask: AskUser) -> PermissionHandler:
-        """全自动模式下保留原生提问，其余工具直接放行。"""
-
-        async def handler(tool_name: str, input_data: dict, _suggestions: list[dict]) -> dict:
-            """只处理提问，工具权限交给 CLI 自动执行。"""
-            if tool_name == "AskUserQuestion":
-                return await self._ask_questions(ask, input_data)
+            if approve_tools:
+                return await self._ask_permission(ask, tool_name, input_data, suggestions)
             return permission_allow(input_data)
 
         return handler

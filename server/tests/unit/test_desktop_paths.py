@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+from desktop_helpers import set_home
 from fastapi.testclient import TestClient
 
 from asomforge import main
@@ -24,12 +25,6 @@ def write_project_file(data_root: Path, name: str, content: str) -> Path:
     path = project_dir / name
     path.write_text(content, encoding="utf-8")
     return path
-
-
-def set_home(monkeypatch, home: Path) -> None:
-    """把用户主目录环境变量指向指定目录，供 expanduser 展开波浪号。"""
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
 
 
 def test_default_data_directory_uses_documents_directory(tmp_path, monkeypatch):
@@ -153,7 +148,11 @@ def test_allowed_roots_skips_broken_or_incomplete_files(tmp_path):
     write_project_file(data_root, "blank.json", json.dumps({"root_path": "   "}))
     write_project_file(data_root, "number.json", json.dumps({"root_path": 42}))
     write_project_file(data_root, "list.json", json.dumps(["not", "object"]))
-    write_project_file(data_root, "valid.json", json.dumps({"root_path": str(project)}))
+    write_project_file(
+        data_root,
+        "valid.json",
+        json.dumps({"id": "p1", "name": "Valid", "kind": "project", "root_path": str(project)}),
+    )
     assert paths.allowed_roots(data_root) == [data_root.resolve(), project.resolve()]
 
 

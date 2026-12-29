@@ -1,5 +1,6 @@
 # 发现 Claude Code 安装位置、版本、认证状态与模型候选。
 # @author tianjun
+import asyncio
 import json
 import os
 import shutil
@@ -27,7 +28,7 @@ def claude_models() -> list[str]:
     return list(CLAUDE_MODELS)
 
 
-def _native(path: str | None, windows: bool = os.name == "nt") -> str:
+def _native(path: str | None, windows: bool) -> str:
     """过滤空值与 Windows 批处理垫片，返回解析后的原生可执行文件路径。"""
     if not path:
         return ""
@@ -116,7 +117,11 @@ async def detect_claude(settings: PlatformSettings) -> PlatformDetection:
             models=claude_models(),
             message=NOT_FOUND_MESSAGE,
         )
-    code, output = await run_process([executable, "--version"], str(Path.home()), {})
+    home = str(Path.home())
+    (code, output), (auth_code, auth_output) = await asyncio.gather(
+        run_process([executable, "--version"], home, {}),
+        run_process([executable, "auth", "status"], home, {}),
+    )
     if code != 0 or not output.strip():
         return PlatformDetection(
             platform="claude_code",
@@ -127,7 +132,6 @@ async def detect_claude(settings: PlatformSettings) -> PlatformDetection:
         )
     authenticated: bool | None = None
     provider = ""
-    auth_code, auth_output = await run_process([executable, "auth", "status"], str(Path.home()), {})
     try:
         auth = json.loads(auth_output)
         authenticated = bool(auth.get("loggedIn"))

@@ -5,9 +5,9 @@ import socket
 import sys
 import time
 import urllib.request
-from pathlib import Path
 
 import pytest
+from desktop_helpers import RecordingStateStore
 
 from asomforge.desktop.backend import (
     BackendServer,
@@ -18,19 +18,6 @@ from asomforge.desktop.backend import (
 from asomforge.desktop.contracts import DesktopState, WindowBounds
 from asomforge.desktop.state import StateStore
 from asomforge.main import create_app
-
-
-class RecordingStateStore(StateStore):
-    """记录每次保存的状态，用于断言端口未变化时不写回状态文件。"""
-
-    def __init__(self, data_root: Path):
-        """保存数据根目录并初始化已保存状态记录列表。"""
-        super().__init__(data_root)
-        self.saved: list[DesktopState] = []
-
-    def save(self, state: DesktopState) -> None:
-        self.saved.append(state)
-        super().save(state)
 
 
 def connect_and_accept(sock: socket.socket, port: int) -> None:
