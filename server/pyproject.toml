@@ -11,11 +11,13 @@ dependencies = [
   "python-multipart>=0.0.20",
   "pyyaml>=6,<7",
   "aiosqlite>=0.22.1",
-  "claude-agent-sdk>=0.2.190",
 ]
 
+[project.optional-dependencies]
+desktop = ["pywebview>=6,<7", "pystray>=0.19", "Pillow>=11", "pyinstaller>=6.10"]
+
 [dependency-groups]
-dev = ["pytest>=8,<10", "pytest-asyncio>=0.25", "ruff>=0.11", "psutil>=7"]
+dev = ["pytest>=8,<10", "pytest-asyncio>=0.25", "ruff>=0.11", "psutil>=7", "httpx>=0.28,<1"]
 
 [build-system]
 requires = ["hatchling"]
