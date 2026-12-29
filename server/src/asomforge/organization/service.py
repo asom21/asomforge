@@ -13,6 +13,7 @@ from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.resources.contracts import Kind
 from asomforge.configuration.resources.service import ConfigurationService
 from asomforge.organization.contracts import (
+    ORGANIZATION_PLATFORM,
     AgentNode,
     InstanceDraft,
     Organization,
@@ -116,13 +117,13 @@ class OrganizationService:
         for node in organization.nodes:
             if node.profile_id and require_profiles:
                 profile = self.agents.get(node.profile_id)
-                if profile.platform != "claude_code":
+                if profile.platform != ORGANIZATION_PLATFORM:
                     raise ConfigurationError(
                         f"节点“{node.name}”引用的 Agent 不是 Claude 平台，组织第一版只支持 Claude"
                     )
                 self.agents.validate_resources(profile)
                 continue
-            if node.platform != "claude_code":
+            if node.platform != ORGANIZATION_PLATFORM:
                 raise ConfigurationError(f"节点“{node.name}”必须使用 Claude 平台")
             for skill_id in node.skill_ids:
                 self._require(skill_id, "skills", "Skill", node.name)

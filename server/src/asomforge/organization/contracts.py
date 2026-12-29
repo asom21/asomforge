@@ -5,6 +5,8 @@ from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+ORGANIZATION_PLATFORM: Literal["claude_code"] = "claude_code"
+
 
 class OrganizationContract(BaseModel):
     """组织模块的严格 Pydantic 基类。"""
@@ -25,7 +27,7 @@ class AgentNode(OrganizationContract):
     id: str
     profile_id: str = ""
     name: Annotated[str, Field(min_length=1, max_length=120)]
-    platform: Literal["claude_code", "codex"] = "claude_code"
+    platform: Literal["claude_code", "codex"] = ORGANIZATION_PLATFORM
     prompt: str = ""
     model: str = ""
     skill_ids: list[str] = Field(default_factory=list)

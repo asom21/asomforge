@@ -39,6 +39,9 @@ RESUME_PROMPT = "继续之前未完成的任务，并按组织交接要求完成
 EDGE_HANDOFF_LIMIT = 3
 ACTIVATION_LIMIT = 50
 CORRECTION_RETRIES = 2
+RUN_TITLE_LIMIT = 40
+DEFAULT_RUN_TITLE = "未命名运行"
+STOPPED_RUN_STATUSES = (*TERMINAL_RUN_STATUSES, "interrupted")
 logger = logging.getLogger(__name__)
 
 
@@ -90,7 +93,7 @@ class RunEngine:
                 organization_revision=instance.organization_revision,
                 instance_id=instance.id,
                 workspace_id=instance.workspace_id,
-                title=(request.title or input_text[:40] or "未命名运行"),
+                title=(request.title or input_text[:RUN_TITLE_LIMIT] or DEFAULT_RUN_TITLE),
                 input=input_text,
                 status="running",
                 workspace_path=instance.worktree_path,
@@ -181,7 +184,7 @@ class RunEngine:
             raise ConfigurationError("节点运行不属于该 Run", 404)
         if visit.status != "waiting_review":
             raise ConfigurationError("该节点不在待确认状态", 409)
-        if run.status in TERMINAL_RUN_STATUSES or run.status == "interrupted":
+        if run.status in STOPPED_RUN_STATUSES:
             raise ConfigurationError("运行已结束，不能验收节点", 409)
         snapshot = await self._require_snapshot(run.id)
         if request.action == "approve":
@@ -396,10 +399,7 @@ class RunEngine:
         """消费等待中的交接、启动待执行访问并刷新运行状态。"""
         async with self._lock_for(run_id):
             run = await self.store.get_run(run_id)
-            if run.status in TERMINAL_RUN_STATUSES or run.status in (
-                "interrupted",
-                "waiting_limit",
-            ):
+            if run.status in STOPPED_RUN_STATUSES or run.status == "waiting_limit":
                 return
             snapshot = await self._require_snapshot(run_id)
             instance = self.instances.get(run.instance_id)
@@ -464,7 +464,7 @@ class RunEngine:
     async def _execute_visit(self, run_id: str, visit_id: str, input_override: str | None) -> None:
         """执行一次节点访问的多轮会话、交接校验、产物写入和验收分支。"""
         run = await self.store.get_run(run_id)
-        if run.status in TERMINAL_RUN_STATUSES or run.status in ("interrupted", "canceled"):
+        if run.status in STOPPED_RUN_STATUSES:
             return
         snapshot = await self._require_snapshot(run_id)
         cards = await self.store.get_run_cards(run_id)
@@ -484,7 +484,7 @@ class RunEngine:
         corrections = 0
         while True:
             run = await self.store.get_run(run_id)
-            if run.status in TERMINAL_RUN_STATUSES or run.status in ("interrupted", "canceled"):
+            if run.status in STOPPED_RUN_STATUSES:
                 return
             visit = await self.store.get_node_run(visit_id)
             await self.store.clear_proposed_handoffs(visit.id)
@@ -630,7 +630,10 @@ class RunEngine:
                     )
                     continue
                 await self._fail_visit(
-                    run.id, visit.id, "节点没有选择交接对象，已重试 2 次", attempt.id
+                    run.id,
+                    visit.id,
+                    f"节点没有选择交接对象，已重试 {CORRECTION_RETRIES} 次",
+                    attempt.id,
                 )
                 return
             try:
@@ -790,7 +793,7 @@ class RunEngine:
                 "把任务交接给直接下游节点；一轮可以多次调用不同目标；同一目标重复调用以最后一次为准；"
                 "只能交接给下列直接下游节点；你的最终回复文本会作为正式产物自动附带给下游；"
                 "交接建议在本轮结束并验收通过后才生效；非终点节点必须至少交接给一个下游，"
-                "否则会被要求纠正（最多 2 次）。"
+                f"否则会被要求纠正（最多 {CORRECTION_RETRIES} 次）。"
             )
             parts.append("### 可交接的直接下游节点名片")
             for child in snapshot.children(node.id):
@@ -982,7 +985,7 @@ class RunEngine:
     async def _refresh_run_status(self, run_id: str) -> None:
         """根据节点访问、待回答请求和上限暂停刷新运行状态。"""
         run = await self.store.get_run(run_id)
-        if run.status in (*TERMINAL_RUN_STATUSES, "interrupted"):
+        if run.status in STOPPED_RUN_STATUSES:
             return
         visits = await self.store.get_node_runs(run_id)
         if any(item.status == "waiting_review" and item.limit_pause for item in visits):
@@ -1131,7 +1134,7 @@ class RunEngine:
     async def _fail_run(self, run_id: str, message: str) -> None:
         """处理调度层未捕获的异常并结束运行。"""
         run = await self.store.get_run(run_id)
-        if run.status in (*TERMINAL_RUN_STATUSES, "interrupted"):
+        if run.status in STOPPED_RUN_STATUSES:
             return
         now = datetime.now(UTC)
         await self.store.update_run(run_id, status="failed", finished_at=now, error=message)

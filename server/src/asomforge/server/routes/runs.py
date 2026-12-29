@@ -18,9 +18,7 @@ from asomforge.runner.contracts import (
     RuntimeRequest,
 )
 from asomforge.runner.engine import RunEngine
-from asomforge.runner.store import RunStore
-
-TERMINAL = {"succeeded", "failed", "canceled"}
+from asomforge.runner.store import TERMINAL_RUN_STATUSES, RunStore
 
 
 def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
@@ -114,7 +112,7 @@ def run_router(engine: RunEngine, store: RunStore) -> APIRouter:
                     last = event.seq
                     yield f"id: {event.seq}\ndata: {event.model_dump_json()}\n\n"
                 run = await store.get_run(run_id)
-                if run.status in TERMINAL and not events:
+                if run.status in TERMINAL_RUN_STATUSES and not events:
                     return
                 await asyncio.sleep(0.25)
 

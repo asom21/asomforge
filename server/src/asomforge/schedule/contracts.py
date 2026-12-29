@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 ScheduleType = Literal["interval", "cron"]
 LastRunStatus = Literal["", "started", "skipped", "failed"]
+IntervalMinutes = Annotated[int, Field(ge=1, le=10080)]
 
 
 class ScheduleContract(BaseModel):
@@ -25,7 +26,7 @@ class ScheduledTask(ScheduleContract):
     title: str = ""
     input: Annotated[str, Field(min_length=1)]
     schedule_type: ScheduleType = "interval"
-    interval_minutes: Annotated[int, Field(ge=1, le=10080)] = 60
+    interval_minutes: IntervalMinutes = 60
     cron: str = ""
     webhook_token: str = ""
     enabled: bool = True
@@ -45,7 +46,7 @@ class ScheduledTaskDraft(ScheduleContract):
     title: str = ""
     input: Annotated[str, Field(min_length=1)]
     schedule_type: ScheduleType = "interval"
-    interval_minutes: Annotated[int, Field(ge=1, le=10080)] = 60
+    interval_minutes: IntervalMinutes = 60
     cron: str = ""
     enabled: bool = True
     revision: int | None = None

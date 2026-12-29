@@ -11,6 +11,7 @@ from asomforge.schedule.contracts import LastRunStatus, ScheduledTask
 from asomforge.schedule.service import ScheduleService
 
 logger = logging.getLogger(__name__)
+DEFAULT_POLL_SECONDS = 30
 
 
 async def start_task(engine: RunEngine, task: ScheduledTask) -> Run:
@@ -24,7 +25,12 @@ async def start_task(engine: RunEngine, task: ScheduledTask) -> Run:
 class ScheduleScheduler:
     """按固定轮询间隔检查到期定时任务并调用运行引擎。"""
 
-    def __init__(self, service: ScheduleService, engine: RunEngine, poll_seconds: float = 30):
+    def __init__(
+        self,
+        service: ScheduleService,
+        engine: RunEngine,
+        poll_seconds: float = DEFAULT_POLL_SECONDS,
+    ):
         """注入定时任务服务和运行引擎。"""
         self.service = service
         self.engine = engine
