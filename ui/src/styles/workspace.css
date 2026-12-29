@@ -1030,6 +1030,7 @@
 
 /* ---------- 组织模板页 ---------- */
 .org-grid {
+  --stagger-step: 40ms;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   gap: 16px;
@@ -1048,22 +1049,6 @@
     transform var(--dur) var(--ease-out),
     box-shadow var(--dur) var(--ease-out);
   animation: rise-in 280ms var(--ease-out) backwards;
-}
-
-.org-grid > .org-card:nth-child(5n + 2) {
-  animation-delay: 40ms;
-}
-
-.org-grid > .org-card:nth-child(5n + 3) {
-  animation-delay: 80ms;
-}
-
-.org-grid > .org-card:nth-child(5n + 4) {
-  animation-delay: 120ms;
-}
-
-.org-grid > .org-card:nth-child(5n + 5) {
-  animation-delay: 160ms;
 }
 
 .org-card:hover {
@@ -1809,6 +1794,7 @@ section.flow-stage.canvas-fullscreen {
 }
 
 .inbox-list {
+  --stagger-step: 30ms;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1834,20 +1820,24 @@ section.flow-stage.canvas-fullscreen {
   animation: rise-in 260ms var(--ease-out) backwards;
 }
 
+.org-grid > .org-card:nth-child(5n + 2),
 .inbox-list > .inbox-item:nth-child(5n + 2) {
-  animation-delay: 30ms;
+  animation-delay: var(--stagger-step);
 }
 
+.org-grid > .org-card:nth-child(5n + 3),
 .inbox-list > .inbox-item:nth-child(5n + 3) {
-  animation-delay: 60ms;
+  animation-delay: calc(var(--stagger-step) * 2);
 }
 
+.org-grid > .org-card:nth-child(5n + 4),
 .inbox-list > .inbox-item:nth-child(5n + 4) {
-  animation-delay: 90ms;
+  animation-delay: calc(var(--stagger-step) * 3);
 }
 
+.org-grid > .org-card:nth-child(5n + 5),
 .inbox-list > .inbox-item:nth-child(5n + 5) {
-  animation-delay: 120ms;
+  animation-delay: calc(var(--stagger-step) * 4);
 }
 
 .inbox-item:hover {
@@ -2084,20 +2074,10 @@ section.flow-stage.canvas-fullscreen {
   flex: none;
   gap: 6px;
   padding: 7px 12px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--secondary);
   font-size: 13px;
-  transition:
-    background-color var(--dur-fast),
-    border-color var(--dur-fast),
-    color var(--dur-fast);
 }
 
 .path-pick-button:hover:not(:disabled) {
-  background: var(--hover);
-  border-color: var(--muted);
   color: var(--text);
 }
 

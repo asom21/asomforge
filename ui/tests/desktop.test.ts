@@ -214,14 +214,17 @@ test('目录选择返回空串时归一为 null，打开失败返回 false', asy
   }
 });
 
-test('collectNewInboxIds 首次基线返回空，之后只返回未见过的项', async () => {
+test('collectNewInboxIds 首次基线只记录当前项，之后只返回新出现的项', async () => {
   const { collectNewInboxIds } = await loadDesktop();
   const items = [{ id: 'a' }, { id: 'b' }];
-  assert.deepEqual(collectNewInboxIds(new Set<string>(), items, true), []);
-  const seen = new Set(['a']);
-  assert.deepEqual(collectNewInboxIds(seen, items), [{ id: 'b' }]);
-  assert.deepEqual([...seen], ['a']);
-  assert.deepEqual(collectNewInboxIds(new Set(['a', 'b']), items), []);
+  const seen = new Set<string>();
+  assert.deepEqual(collectNewInboxIds(seen, items, true), []);
+  assert.deepEqual([...seen], ['a', 'b']);
+  assert.deepEqual(collectNewInboxIds(seen, items), []);
+  assert.deepEqual(collectNewInboxIds(seen, [...items, { id: 'c' }]), [{ id: 'c' }]);
+  assert.deepEqual([...seen], ['a', 'b', 'c']);
+  assert.deepEqual(collectNewInboxIds(seen, [{ id: 'b' }]), []);
+  assert.deepEqual([...seen], ['b']);
 });
 
 test('collectNewInboxIds 保留输入顺序且同批重复 id 只返回一次', async () => {
@@ -233,12 +236,14 @@ test('collectNewInboxIds 保留输入顺序且同批重复 id 只返回一次', 
     { id: 'b', kind: 'review' },
     { id: 'b', kind: 'review' },
   ];
-  const fresh = collectNewInboxIds(new Set(['a']), items);
+  const seen = new Set(['a']);
+  const fresh = collectNewInboxIds(seen, items);
   assert.deepEqual(
     fresh.map((item) => item.id),
     ['c', 'b'],
   );
   assert.equal(fresh[0].kind, 'review');
+  assert.deepEqual([...seen], ['c', 'a', 'b']);
 });
 
 test('pywebviewready 事件后刷新可用性并通知订阅者，取消订阅后不再通知', async () => {

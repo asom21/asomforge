@@ -11,14 +11,8 @@ import {
 import { errorMessage } from '../../api/client';
 import { formatTime } from '../../format';
 import { inboxApi, type InboxItem } from '../../api/inbox';
+import { inboxItemLabel } from '../../inbox-label';
 import { SkeletonRows } from '../../components/SkeletonRows';
-
-const kindLabels: Record<string, string> = {
-  request: '等待回答',
-  review: '待确认',
-  limit: '已达上限',
-  failed: '执行失败',
-};
 
 function itemIcon(item: InboxItem) {
   if (item.kind === 'limit') return <Gauge size={17} />;
@@ -26,11 +20,6 @@ function itemIcon(item: InboxItem) {
   if (item.kind === 'failed') return <CircleAlert size={17} />;
   if (item.request_kind === 'permission') return <ShieldAlert size={17} />;
   return <MessageCircleQuestion size={17} />;
-}
-
-function itemLabel(item: InboxItem): string {
-  if (item.kind === 'request' && item.request_kind === 'permission') return '等待授权';
-  return kindLabels[item.kind] ?? item.kind;
 }
 
 export function InboxPage({ onOpenRun }: { onOpenRun: (item: InboxItem) => void }) {
@@ -121,7 +110,7 @@ export function InboxPage({ onOpenRun }: { onOpenRun: (item: InboxItem) => void 
             <span className="inbox-main">
               <strong>
                 {item.run_title}
-                <em>{itemLabel(item)}</em>
+                <em>{inboxItemLabel(item)}</em>
               </strong>
               <small>
                 {[

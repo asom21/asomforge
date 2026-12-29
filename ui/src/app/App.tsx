@@ -11,13 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { inboxApi } from '../api/inbox';
-import {
-  appInBackground,
-  buildInboxNotice,
-  collectNewInboxIds,
-  desktopAvailable,
-  notify,
-} from '../desktop';
+import { appInBackground, buildInboxNotice, collectNewInboxIds, notify } from '../desktop';
 import { InboxPage } from '../features/inbox/InboxPage';
 import { OrganizationsPage } from '../features/organizations/OrganizationsPage';
 import { SchedulesPage } from '../features/schedules/SchedulesPage';
@@ -47,7 +41,6 @@ export function App() {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [inboxCount, setInboxCount] = useState(0);
   const inboxSeen = useRef<Set<string>>(new Set());
-  const inboxNotified = useRef<Set<string>>(new Set());
   const inboxBaselined = useRef(false);
 
   const loadInbox = useCallback(async (signal?: AbortSignal) => {
@@ -56,12 +49,9 @@ export function App() {
       setInboxCount(items.length);
       const baseline = !inboxBaselined.current;
       const fresh = collectNewInboxIds(inboxSeen.current, items, baseline);
-      for (const item of items) inboxSeen.current.add(item.id);
       inboxBaselined.current = true;
-      if (baseline || !desktopAvailable() || !appInBackground()) return;
+      if (baseline || !appInBackground()) return;
       for (const item of fresh) {
-        if (inboxNotified.current.has(item.id)) continue;
-        inboxNotified.current.add(item.id);
         const notice = buildInboxNotice(item);
         void notify(notice.title, notice.body);
       }

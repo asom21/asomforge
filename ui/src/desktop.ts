@@ -1,5 +1,7 @@
 // 封装桌面外壳注入的 pywebview 桥，并在浏览器模式下安全降级。
 import { useSyncExternalStore } from 'react';
+import { inboxItemLabel } from './inbox-label.ts';
+import type { InboxItem } from './api/inbox';
 
 export interface DesktopApi {
   select_directory(initial?: string): Promise<string | null>;
@@ -14,14 +16,10 @@ export interface InboxNotice {
   body: string;
 }
 
-export interface InboxNoticeItem {
-  kind: string;
-  request_kind?: string | null;
-  workspace_name?: string;
-  workspace_id?: string;
-  node_name: string;
-  run_title: string;
-}
+export type InboxNoticeItem = Pick<
+  InboxItem,
+  'kind' | 'request_kind' | 'workspace_name' | 'workspace_id' | 'node_name' | 'run_title'
+>;
 
 export interface BackgroundDocument {
   hidden: boolean;
@@ -89,11 +87,11 @@ export function useDesktopAvailable(): boolean {
   return useSyncExternalStore(subscribeDesktop, desktopAvailable, () => false);
 }
 
-export async function selectDirectory(initial: string): Promise<string | null> {
+export async function selectDirectory(initial = ''): Promise<string | null> {
   const api = currentBridge();
   if (!api) return null;
   try {
-    const picked = await api.select_directory(initial ?? '');
+    const picked = await api.select_directory(initial);
     return picked ? picked : null;
   } catch {
     return null;
@@ -128,42 +126,27 @@ export function artifactDirectory(dataDirectory: string, artifactPath: string): 
   return directory ? `${base}/${directory}` : base;
 }
 
-function noticeLabel(item: InboxNoticeItem): string {
-  if (item.kind === 'request') {
-    return item.request_kind === 'permission' ? '等待授权' : '等待回答';
-  }
-  switch (item.kind) {
-    case 'review':
-      return '待确认';
-    case 'limit':
-      return '已达上限';
-    case 'failed':
-      return '执行失败';
-    default:
-      return '待处理';
-  }
-}
-
 export function collectNewInboxIds<T extends { id: string }>(
-  seen: ReadonlySet<string>,
+  seen: Set<string>,
   items: readonly T[],
   baseline = false,
 ): T[] {
-  if (baseline) return [];
-  const known = new Set(seen);
   const fresh: T[] = [];
+  const current = new Set<string>();
   for (const item of items) {
-    if (known.has(item.id)) continue;
-    known.add(item.id);
-    fresh.push(item);
+    if (current.has(item.id)) continue;
+    current.add(item.id);
+    if (!baseline && !seen.has(item.id)) fresh.push(item);
   }
+  seen.clear();
+  for (const id of current) seen.add(id);
   return fresh;
 }
 
 export function buildInboxNotice(item: InboxNoticeItem): InboxNotice {
   const workspace = item.workspace_name || item.workspace_id || '';
   return {
-    title: `AsomForge · ${noticeLabel(item)}`,
+    title: `AsomForge · ${inboxItemLabel(item)}`,
     body: `工作区：${workspace} · 节点：${item.node_name} · 任务：${item.run_title}`,
   };
 }
