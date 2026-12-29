@@ -2,7 +2,7 @@
 
 <!-- 说明前后端目录职责、依赖方向和当前实现边界。 -->
 
-状态：配置中心与基于 Claude Code / Codex CLI 的执行已实现；组织模板、组织实例与稳定工作树、基于 handoff 的成环协作图、节点持久会话、验收与上限暂停、定时任务与 Webhook、收件箱、工作区独立对话和重启自动恢复均已落地。Codex 用于配置检测、试运行与独立对话，组织成员固定 Claude Code。插件接入仍未实现。
+状态：配置中心与基于 Claude Code / Codex CLI 的执行已实现；组织模板、组织实例与稳定工作树、基于 handoff 的成环协作图、节点持久会话、验收与上限暂停、定时任务与 Webhook、收件箱、工作区独立对话和重启自动恢复均已落地。桌面应用（`desktop/` 模块与仓库根 `desktop/` 打包目录）提供 pywebview 窗口、系统托盘、桌面桥、单实例与开机自启，浏览器开发模式保留。Codex 用于配置检测、试运行与独立对话，组织成员固定 Claude Code。插件接入仍未实现。
 
 ## 1. 组织方式
 
@@ -36,9 +36,11 @@ flowchart TB
     INFRA["存储与平台设置<br/>infrastructure"] -. "实现端口" .-> CONFIG
     RUNTIME["平台适配<br/>adapters"] -. "实现端口" .-> CONFIG
     EXEC --> SESSION["Agent 会话<br/>adapters/claude、adapters/codex"]
+    DESKTOP["桌面外壳<br/>desktop"] -->|"pywebview 窗口加载页面"| WEB
+    DESKTOP -->|"同进程 Uvicorn 线程运行"| API
 ```
 
-图中箭头表示主要源码依赖方向。`organization/` 定义组织模板、协作图和实例生命周期；`runner/` 按时间点推进节点访问与交接、处理验收和上限、维护节点持久对话与独立对话并保存 SQLite 记录；`schedule/` 负责定时任务与 Webhook；`server/routes/` 是入站适配，`infrastructure/` 和 `adapters/` 是出站适配；具体实现由 `server/src/asomforge/main.py` 组装注入。执行架构见 [ADR 0005](../decisions/0005-cli-agent-control-plane.md)。
+图中箭头表示主要源码依赖方向。`organization/` 定义组织模板、协作图和实例生命周期；`runner/` 按时间点推进节点访问与交接、处理验收和上限、维护节点持久对话与独立对话并保存 SQLite 记录；`schedule/` 负责定时任务与 Webhook；`server/routes/` 是入站适配，`infrastructure/` 和 `adapters/` 是出站适配；具体实现由 `server/src/asomforge/main.py` 组装注入。`desktop/` 是桌面外壳，承载窗口、托盘与同进程后端，不承载业务规则。执行架构见 [ADR 0005](../decisions/0005-cli-agent-control-plane.md)；Claude Code 侧改为直接驱动本机 CLI 见 [ADR 0007](../decisions/0007-local-claude-code-cli.md)；桌面交付形态见 [ADR 0008](../decisions/0008-desktop-delivery.md)。
 
 ## 3. 前端组织
 
@@ -54,6 +56,8 @@ flowchart TB
 
 `app/` 组织顶层导航（收件箱、工作区、Agent 组织、定时任务、配置中心）与页面组合，`components/` 承载通用组件与确定性渐变头像，`api/` 封装后端通信，生成接口类型保存在 `api/schema.d.ts`。
 
+`ui/src/desktop.ts` 统一封装桌面桥：检测 `window.pywebview.api` 是否存在、浏览器模式下降级为空实现，并提供产物目录拼接、收件箱通知文案与去重、应用后台判定等辅助；目录选择（`WorkspaceDialog`）、在资源管理器中打开（组织实例页 worktree 与运行详情产物区）与收件箱通知只在桌面桥可用时启用。
+
 ## 4. 后端组织
 
 `server/` 是 Python 应用根，单一包位于 `server/src/asomforge/`；`asomforge/server/` 是入站适配层，`asomforge/main.py` 是组合根，通过 `uv run --project server python -m asomforge` 启动。以下模块路径均相对 `server/src/asomforge/`。
@@ -68,7 +72,8 @@ flowchart TB
 | `runner/` | Run、节点访问、Handoff、Attempt、交接调度与上限、验收、自动恢复、独立对话回合与消息、Conversation、RuntimeRequest、SQLite、事件、产物、会话与实例工作树 | 不实现 Agent 循环；通过适配器启动 CLI |
 | `server/routes/` | HTTP/SSE 入站适配器、请求与事件输出 | 不承载业务规则，不持有唯一状态 |
 | `infrastructure/` | 文件仓储与平台设置存储 | 实现配置端口，不重新定义业务概念 |
-| `adapters/` | Claude Agent SDK、Codex app-server、进程与平台探测 | 把外部会话协议、事件和权限请求映射到平台契约 |
+| `adapters/` | 本机 Claude Code CLI、Codex app-server、进程与平台探测 | 把外部会话协议、事件和权限请求映射到平台契约 |
+| `desktop/` | 桌面外壳：pywebview 主窗口、系统托盘、后台 Uvicorn 线程、桌面桥、单实例、开机自启、状态文件与端口选择 | 只提供本机外壳与 UI 层原生能力，业务仍走 HTTP/SSE；打包脚本与图标放仓库根 `desktop/` |
 
 模块有多个文件时使用文件夹，文件按职责命名：
 
@@ -80,7 +85,7 @@ configuration/
 ├── errors.py
 └── ports.py
 adapters/
-├── claude/        # detect.py + smoke.py + session.py
+├── claude/        # detect.py + protocol.py + client.py + session.py + smoke.py
 ├── codex/         # detect.py + smoke.py + session.py + transport.py
 ├── processes.py
 ├── prompts.py
@@ -120,9 +125,33 @@ runner/              # 运行控制面
 ├── artifacts.py     # 自由文本产物写入与读取
 └── ports.py         # AgentRunner 端口
 adapters/
-├── claude/session.py  # Claude Agent SDK 会话、handoff 工具注入与 canUseTool
+├── claude/
+│   ├── detect.py      # 定位本机安装，检测版本、认证与模型候选
+│   ├── protocol.py    # 命令构建、流消息解析与控制/MCP 应答
+│   ├── client.py      # ClaudeCliSession 子进程、握手、控制请求分发与清理
+│   ├── session.py     # 节点与对话执行、handoff 工具注入与原生请求转发
+│   └── smoke.py       # 自研客户端在临时目录执行只读试运行
 └── codex/session.py   # app-server 线程、回合、提问与审批
 ```
+
+### 桌面模块
+
+```text
+desktop/                 # 桌面外壳（仓库根 desktop/ 为打包脚本与图标）
+├── __main__.py          # python -m asomforge.desktop 入口
+├── runtime.py           # DesktopOptions、参数解析、run_desktop 启动与退出编排、图标定位
+├── window.py            # DesktopWindow 显隐切换、关闭拦截、位置保存、目录选择与 UI 线程编组
+├── tray.py              # ToggleGate 防抖与 pystray 托盘（显隐、开机自启、打开数据目录、退出、气泡通知）
+├── backend.py           # 端口选择与持久化、监听套接字、后台 Uvicorn 线程与就绪探测
+├── bridge.py            # DesktopBridge：目录选择、白名单内打开目录、通知与开机自启
+├── paths.py             # 数据目录、前端产物目录与白名单根目录解析
+├── singleinstance.py    # 命名互斥量单实例与已有窗口前置
+├── autostart.py         # HKCU Run 项读写与自启命令生成
+├── state.py             # desktop-state.json 读写与损坏回退
+└── contracts.py         # 窗口尺寸常量与 DesktopState / WindowBounds 契约
+```
+
+仓库根 `desktop/` 存放打包材料：`make_icon.py` 用 Pillow 生成多尺寸 `asomforge.ico`；`asomforge.spec` 是 PyInstaller onedir 配置，打入 `ui/dist` 与图标并声明 uvicorn、pystray、pywebview 的隐藏导入；`build_desktop.py` 先执行 `pnpm --dir ui build` 再调用 PyInstaller，输出 `dist/desktop/AsomForge/AsomForge.exe`；`rthook_stdio.py` 在无控制台模式下把为空的 `sys.stdout`/`sys.stderr` 接到空设备。构建产物 `dist/`、`build/` 不提交。
 
 `engine.py` 是当前最大的单文件（约 1200 行），围绕任务状态机和节点执行展开；后续如需拆分应保持契约与行为边界，不按函数机械拆散。
 
@@ -144,7 +173,7 @@ adapters/
 
 ## 6. 当前交付范围
 
-配置中心前后端、文件仓储、Skill/Prompt 导入、Claude Code / Codex 检测试运行、工作区登记、组织模板与实例、handoff 协作执行、节点持久会话、验收与上限、定时任务与 Webhook、收件箱、独立对话与重启自动恢复已落地；相关入口和命令见 README。
+配置中心前后端、文件仓储、Skill/Prompt 导入、Claude Code / Codex 检测试运行、工作区登记、组织模板与实例、handoff 协作执行、节点持久会话、验收与上限、定时任务与 Webhook、收件箱、独立对话、重启自动恢复与桌面应用入口（窗口、托盘、桌面桥、单实例、开机自启与 PyInstaller onedir 打包）已落地；相关入口和命令见 README。
 
 执行层已切换为 Claude Code / Codex CLI 控制平面：组织成员使用 `adapters/claude/session.py` 注入的进程内 MCP handoff 工具；独立对话可使用 Claude Code 或 Codex。MCP、Tool、全局大模型和 DeepSeek Harness 已删除。插件接入尚未实现，当前目录不表示这些能力已经可用。
 

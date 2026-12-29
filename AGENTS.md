@@ -6,7 +6,7 @@
 
 AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)、[产品与架构说明](./AsomForge-项目说明与架构设计.md) 和 [工程结构](./docs/architecture/project-structure.md)。
 
-当前已实现配置中心前后端、本地文件保存、Skill 与 Prompt 导入、Claude Code / Codex 平台检测试运行，以及基于 Claude Code 原生会话的组织协作执行。用户维护全局可版本化的**组织模板**（成员与协作图），将其安装为工作区中的**组织实例**后启动任务。协作图单起点、允许成环；节点通过平台注入的 `handoff` 工具把任务交接给直接下游，交接建议经验收后才生效；同一节点在任务中可被多次激活，所有访问共享该实例中该节点的持久对话与原生会话。单次任务有边交接次数和节点激活次数上限，超过时将暂停并进入收件箱等待确认。Agent 配置保存角色设置并自动生成 Agent 名片；组织实例固定所安装的模板快照，在工作区拥有稳定的 git worktree（非 git 项目共享目录），同一实例同时只允许一个活动任务。界面按顶层入口组织为收件箱、工作区、Agent 组织、定时任务和配置中心；定时任务绑定组织实例，支持固定间隔或 cron、启用开关与本机 Webhook，实例忙碌时跳过并记录；应用重启后会尝试自动恢复被中断且保存了原生会话的任务。Codex 适配器保留给配置检测、试运行和独立对话，组织成员固定使用 Claude Code。插件接入仍未实现；不要将预留目录误认为已有能力。
+当前已实现配置中心前后端、本地文件保存、Skill 与 Prompt 导入、Claude Code / Codex 平台检测试运行，以及基于 Claude Code 原生会话的组织协作执行。用户维护全局可版本化的**组织模板**（成员与协作图），将其安装为工作区中的**组织实例**后启动任务。协作图单起点、允许成环；节点通过平台注入的 `handoff` 工具把任务交接给直接下游，交接建议经验收后才生效；同一节点在任务中可被多次激活，所有访问共享该实例中该节点的持久对话与原生会话。单次任务有边交接次数和节点激活次数上限，超过时将暂停并进入收件箱等待确认。Agent 配置保存角色设置并自动生成 Agent 名片；组织实例固定所安装的模板快照，在工作区拥有稳定的 git worktree（非 git 项目共享目录），同一实例同时只允许一个活动任务。界面按顶层入口组织为收件箱、工作区、Agent 组织、定时任务和配置中心；定时任务绑定组织实例，支持固定间隔或 cron、启用开关与本机 Webhook，实例忙碌时跳过并记录；应用重启后会尝试自动恢复被中断且保存了原生会话的任务。Codex 适配器保留给配置检测、试运行和独立对话，组织成员固定使用 Claude Code。桌面应用入口（`python -m asomforge.desktop`）与仓库根 `desktop/` 的 PyInstaller 打包脚本提供系统窗口、托盘常驻、桌面桥（目录选择、资源管理器打开、通知、开机自启）、单实例与桌面默认数据根目录；浏览器开发模式保留。插件接入仍未实现；不要将预留目录误认为已有能力。
 
 第一阶段已确定为配置中心闭环：以本地文件保存 Skill、Prompt 与运行平台配置，支持导入及适用的校验与连通性测试。运行平台只保留 Claude Code 和 Codex 固定入口；Agent 执行交给两个 CLI。后续功能逐段设计和验收，不一次性生成整个平台。
 
@@ -25,11 +25,12 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - 组织工作树在安装实例时创建并长期复用：git 项目使用独立 worktree 与分支；非 git 项目共享工作区目录，同一非 git 工作区只能安装一个实例。删除实例前检查未提交修改，确认后移除 worktree 但保留分支。
 - 定时触发支持固定间隔或五段 cron 表达式，可启用或停用，绑定组织实例、任务标题与输入；每个定时任务提供本机 Webhook 地址可立即启动普通任务。应用停止期间不执行，重启后到期触发补跑一次。
 - 应用停止后重启，会为被中断且保存了原生会话的任务自动尝试恢复一次；可用 `ASOMFORGE_AUTO_RECOVER=0` 关闭。自动恢复不重放旧工具副作用，工作区文件状态仍需核查；会话无法恢复时自动开启新会话并显示提示。
-- 运行平台只封装 Claude Code 和 Codex 两个 CLI；Claude 使用 Agent SDK，Codex 使用 `codex app-server`。组织成员固定 Claude Code；Codex 用于配置检测、试运行与独立对话。具体接口与版本按适配器实际支持范围验证。
+- 运行平台只封装 Claude Code 和 Codex 两个 CLI；Claude 直接驱动本机安装的 Claude Code CLI（stream-json 控制协议），Codex 使用 `codex app-server`。组织成员固定 Claude Code；Codex 用于配置检测、试运行与独立对话。具体接口与版本按适配器实际支持范围验证。
 - 不默认增加自主分派 Agent、动态创建协作节点或长期记忆系统；协作图中的节点不能由 Agent 动态增删。
 - 当前界面、后端与 Agent 执行在本地，配置中心使用本地文件，运行记录使用 SQLite；不引入用户体系或云端数据库。后续运行数据是否使用云端存储另行讨论；本地应用停止期间不执行任务。
+- 桌面应用以 pywebview 6.x（EdgeChromium/WebView2）窗口与同进程后台 Uvicorn 线程运行，PyInstaller onedir 打包为免安装目录 + `AsomForge.exe`；关闭窗口隐藏到托盘继续运行，托盘“退出”才停止；单实例（命名互斥量，再次启动前置已有窗口）；开机自启写当前用户 HKCU Run 项（值名 `AsomForge`，默认关）；系统通知用 pystray 托盘气泡。桌面默认数据根目录为用户文档目录下的 `AsomForge/data`（`--data-dir` / `ASOMFORGE_DATA_DIR` 覆盖，开发模式 `python -m asomforge` 默认仍为仓库 `doc/`），状态文件 `desktop-state.json` 保存端口、窗口位置尺寸与上次目录。桌面依赖归入 `desktop` 可选依赖组，安装包不含 Claude Code / Codex CLI；浏览器开发模式保留，桌面桥按钮仅在桌面桥存在时显示。
 - 运行观测先写入 SQLite 事件；自托管 Langfuse 部署保留，按需从适配器事件转发，只经 SSH 隧道访问。观测失败不改变执行结果，不将观测数据上传第三方服务。
-- doc/ 是固定的本地数据根目录，config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
+- doc/ 是仓库内固定的本地数据根目录（开发模式默认），桌面应用默认使用用户文档目录下的 `AsomForge/data`，布局一致；config/ 下按资源类型组织配置，private/ 与 logs/ 分别保存私密数据和日志；docs/ 保存项目文档。遵循[本地目录约定](./doc/README.md)，个人数据不提交到 Git。
 - 关注常驻服务和并发运行的资源开销，按阶段需要引入依赖；不以减少已确认业务流程来降低实现复杂度。
 - 配置界面采用左侧分类、右侧筛选栏与全宽表格，新建和编辑使用弹窗；白色与浅灰为底，墨色强调，灰色用于悬停与选中，同步支持深色与窄屏。Skill 与 Prompt 不增加重复元数据输入或独立检查操作，平台配置只保留 Claude Code 与 Codex 固定入口。动态效果服务于选中、切换、运行进度与结果反馈，并支持减少动态效果。
 - 节点卡片使用由组织成员名或 Agent 配置 ID 确定性生成的渐变头像与角色首字，不使用机器人图标；运行中的节点、边上的交接流动动画与时间线最新事件同步，边徽标显示交接次数。
@@ -41,7 +42,7 @@ AsomForge 是 Agent 组织与协作平台。请先阅读 [README](./README.md)�
 - `configuration/` 是配置中心模块：保留 `resources/`、`platforms/`、`imports/`；`errors.py`、`ports.py` 跨主题共享。该模块不依赖 Web、文件系统或运行时 SDK 的具体实现。
 - `server/routes/` 只负责 HTTP/SSE 输入输出；业务规则放入 `organization/`、`schedule/`、`runner/` 等模块。
 - `infrastructure/` 实现文件仓储与平台设置存储；`adapters/` 按运行平台建文件夹（`claude/`、`codex/`），单文件适配器保持平铺。二者实现 `configuration/ports.py` 或 `runner/ports.py` 的接口，由 `server/src/asomforge/main.py` 组装注入。
-- `agent/` 管理可复用 Agent 配置、名片自动生成、文件存储和 Skill 引用校验；`organization/` 管理全局组织模板、协作图校验、组织实例、模板快照与工作树生命周期；`schedule/` 管理定时任务、固定间隔与 cron 到期判断、Webhook 入口和轮询调度；`workspace/` 管理默认工作区（用户文档目录下的托管目录，可由启动配置覆盖）与项目工作区登记；`runner/` 管理 Run/NodeRun/Visit、Handoff、Attempt、交接调度与上限、验收、独立对话回合与消息、持久 Conversation、执行工作树、中断自动恢复、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过 Claude Agent SDK / Codex app-server 执行节点和对话回合。以上模块路径均相对 `server/src/asomforge/`。
+- `agent/` 管理可复用 Agent 配置、名片自动生成、文件存储和 Skill 引用校验；`organization/` 管理全局组织模板、协作图校验、组织实例、模板快照与工作树生命周期；`schedule/` 管理定时任务、固定间隔与 cron 到期判断、Webhook 入口和轮询调度；`workspace/` 管理默认工作区（用户文档目录下的托管目录，可由启动配置覆盖）与项目工作区登记；`runner/` 管理 Run/NodeRun/Visit、Handoff、Attempt、交接调度与上限、验收、独立对话回合与消息、持久 Conversation、执行工作树、中断自动恢复、SQLite 运行记录、事件与产物；`adapters/claude/` 和 `adapters/codex/` 通过本机 Claude Code CLI 的 stream-json 控制协议 / Codex app-server 执行节点和对话回合；`desktop/` 是桌面外壳模块，负责主窗口、系统托盘、后台 Uvicorn 线程、桌面桥、单实例、开机自启与状态文件，只做 UI 层原生能力与本机外壳，业务仍走 HTTP/SSE。以上模块路径均相对 `server/src/asomforge/`。仓库根 `desktop/` 是打包目录，存放图标生成脚本、`asomforge.ico`、PyInstaller spec、构建脚本与无控制台运行时钩子，产物输出到 `dist/desktop/AsomForge/AsomForge.exe` 且不提交。
 - 后续新增模块沿用同一模式：一个模块一个文件夹，契约与行为分离，不预建空包，不重新引入跨层同名文件。
 - 平台不实现 Agent 循环、工具循环、上下文压缩或 Skill 运行时；这些能力交给 Claude Code / Codex CLI，自研代码只保留组织协作、会话、事件、权限、上限与工作区适配。
 - 外部程序的会话、状态与输出必须通过适配器映射，不散布到领域模型。
@@ -116,7 +117,7 @@ refactor(server): 按模块拆分配置中心
 - 修改前阅读相关文件，遵循当前任务范围。
 - 技术建议转为正式决策时更新 [技术路线](./docs/decisions/technology-direction.md)，避免文档与实现不一致。
 - 当前配置中心不需要数据库；运行记录使用 SQLite，结构与当前实现对齐，不提前引入持久化框架或旧版兼容实现。
-- 验证命令见 README；Python 使用 uv、pytest 与 Ruff，前端使用 pnpm、TypeScript 与 Prettier。接口改变时同步导出 OpenAPI 和生成前端类型。
+- 验证命令见 README；Python 使用 uv、pytest 与 Ruff，前端使用 pnpm、TypeScript 与 Prettier。接口改变时同步导出 OpenAPI 和生成前端类型。桌面依赖用 `uv sync --project server --extra desktop` 安装，桌面入口运行与打包命令见 README。
 - 功能实现后运行与变更相关的检查；尚未运行的验证不得声称通过。
 - 代码修改后执行对抗性审查，重点核对被删代码的调用方、完整业务流程、既有数据兼容性和外部边界处理，再运行相关测试与格式检查。
 - 不提交依赖目录、虚拟环境、运行数据、会话文件、密钥或本机绝对路径配置。

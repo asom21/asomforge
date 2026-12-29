@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-当前已实现配置中心前后端、工作区与组织实例、组织协作执行、独立对话、定时任务和收件箱：
+当前已实现配置中心前后端、工作区与组织实例、组织协作执行、独立对话、定时任务、收件箱和桌面应用入口：
 
 - Skill、Prompt 可管理、导入和启停；Claude Code 与 Codex 平台可检测、保存默认模型并执行隔离试运行。
 - 顶层入口为收件箱、工作区、Agent 组织、定时任务与配置中心。Agent 配置保存平台、模型、Prompt、Skill、权限和提问策略，并在创建或更新时自动生成 Agent 名片（角色、简介、能力、需要输入、产出与交接提示）；人不能直接编辑名片。Agent 配置被组织模板或独立对话引用时不能删除。
@@ -19,6 +19,7 @@
 - 应用停止时未完成任务标记为中断；重启后对保存了原生会话的中断任务自动尝试恢复一次（可用 `ASOMFORGE_AUTO_RECOVER=0` 关闭），会话无法恢复时自动开启新会话并显示提示。节点对话线程与历史运行不会自动注入新任务。
 - 定时任务管理跨工作区的固定间隔或五段 cron 启动配置，绑定组织实例、输入和启用状态；每个任务提供本机 Webhook 地址，可立即启动一次普通任务。应用停止期间不执行，重启后到期触发补跑一次。
 - 收件箱汇总待回答、待验收、上限暂停和失败的节点；运行事件写入 SQLite 并通过 SSE 推送到界面。插件接入尚未实现。
+- 桌面应用（`python -m asomforge.desktop` 或打包后的 `AsomForge.exe`）提供系统窗口与托盘常驻：关闭窗口隐藏到托盘继续运行，托盘“退出”才停止；单实例，再次启动聚焦已有窗口；托盘菜单含显隐主窗口、开机自启（写当前用户 Run 项，默认关）、打开数据目录与退出。桌面桥提供系统文件夹选择、在资源管理器中打开产物/工作树目录、系统通知与开机自启开关，浏览器模式下这些按钮自动隐藏。桌面默认数据根目录为用户文档目录下的 `AsomForge/data`，不自动迁移已有 `doc/`。
 
 配置中心保留 Skill、Prompt 和运行平台三个可用分类，并提供尚未实现的插件占位入口。MCP、Tool 与全局大模型资源已删除，不做兼容迁移；模型候选由平台适配器声明，认证由各 CLI 自己管理。
 
@@ -31,6 +32,8 @@
 - [本地数据目录](./doc/README.md)：配置、私密数据和日志的固定目录约定。
 - [技术路线](./docs/decisions/technology-direction.md)：已选择的语言方向与落地决策。
 - [ADR 0005：CLI 执行内核](./docs/decisions/0005-cli-agent-control-plane.md)：以 Claude Code / Codex 原生会话为执行内核的决策记录。
+- [ADR 0007：直接驱动本机 Claude Code CLI](./docs/decisions/0007-local-claude-code-cli.md)：Claude Code 适配器只检测并驱动本机安装 CLI 的决策记录。
+- [ADR 0008：桌面端交付形态](./docs/decisions/0008-desktop-delivery.md)：pywebview + PyInstaller 单进程桌面应用、托盘常驻与数据根目录的决策记录。
 - [配置中心使用说明](./docs/configuration-center.md)：导入格式、检查范围与数据备份。
 - [Agent 开发协作规范](./AGENTS.md)：后续代码助手需要遵循的项目约定。
 
@@ -40,6 +43,12 @@
 AsomForge/
 ├── README.md
 ├── AGENTS.md
+├── desktop/                  # 桌面打包脚本、图标与 PyInstaller spec
+│   ├── build_desktop.py      # 一条命令构建前端并打包
+│   ├── make_icon.py          # 由界面 favicon 图案生成多尺寸 .ico
+│   ├── asomforge.ico         # 窗口、托盘与 exe 图标
+│   ├── asomforge.spec        # PyInstaller onedir 配置
+│   └── rthook_stdio.py       # 无控制台模式补齐标准流
 ├── server/                   # Python 应用根
 │   ├── pyproject.toml        # Python 项目与检查工具配置
 │   ├── uv.lock               # 后端依赖锁文件
@@ -58,7 +67,8 @@ AsomForge/
 │   │   ├── workspace/        # 默认工作区与项目工作区登记
 │   │   ├── runner/           # Run/节点访问/交接/Attempt、调度、SQLite、事件与产物
 │   │   ├── infrastructure/   # 文件仓储与平台设置存储
-│   │   ├── adapters/         # Claude Agent SDK 与 Codex app-server 适配器
+│   │   ├── adapters/         # 本机 Claude Code CLI 与 Codex app-server 适配器
+│   │   ├── desktop/          # 桌面外壳：窗口、托盘、同进程后端、桌面桥、单实例与自启
 │   │   └── server/routes/    # HTTP 与事件接口
 │   └── tests/                # 后端单元与集成测试
 ├── ui/                       # TypeScript 前端应用根
@@ -75,6 +85,7 @@ AsomForge/
 │   │   │   └── inbox/         # 收件箱
 │   │   ├── components/       # 通用界面组件与确定性渐变头像
 │   │   ├── api/              # 后端接口访问
+│   │   ├── desktop.ts        # 桌面桥检测与降级、通知文案与去重
 │   │   └── types/            # 前端类型与接口类型入口
 │   ├── public/               # 静态资源
 │   └── tests/                # 前端测试
@@ -94,9 +105,9 @@ AsomForge/
 
 ## 技术方向
 
-采用 React、TypeScript、Vite、React Flow 前端与 Python、FastAPI、Pydantic 后端，在一个仓库中维护。Agent 执行使用 Claude Agent SDK 和 `codex app-server`，平台不再维护自己的模型客户端、MCP 客户端或 Agent 循环。pnpm 与 uv 分别管理依赖，版本由锁文件固定。
+采用 React、TypeScript、Vite、React Flow 前端与 Python、FastAPI、Pydantic 后端，在一个仓库中维护。Agent 执行直接驱动本机安装的 Claude Code CLI（stream-json 控制协议）和 `codex app-server`，项目依赖与分发物不包含 Claude Code 本体；平台不再维护自己的模型客户端、MCP 客户端或 Agent 循环。桌面端以 pywebview 窗口 + 同进程 Uvicorn 线程运行，PyInstaller onedir 打包，安装包同样不含 Claude Code / Codex CLI。pnpm 与 uv 分别管理依赖，版本由锁文件固定。
 
-当前交付面向个人电脑运行，不建设登录、注册、多用户或租户体系。界面、后端、CLI 会话和运行记录都在本地；配置中心使用 doc/ 下的文件，运行记录使用 doc/runs SQLite。本地应用停止时 CLI 进程结束，运行标记为中断，重启后自动尝试恢复一次（也会尝试补跑一次到期定时任务）。
+当前交付面向个人电脑运行，不建设登录、注册、多用户或租户体系。界面、后端、CLI 会话和运行记录都在本地；配置中心使用数据根目录（开发模式为仓库 `doc/`，桌面模式默认为 `Documents\AsomForge\data`）下的文件，运行记录使用其中的 `runs` SQLite。本地应用停止时 CLI 进程结束，运行标记为中断，重启后自动尝试恢复一次（也会尝试补跑一次到期定时任务）。
 
 ## 开发与启动
 
@@ -131,6 +142,33 @@ pnpm --dir ui dev -- --port 5174
 
 生产构建可执行 `pnpm --dir ui build`，构建产物由后端一并提供，此时可直接访问后端地址；该方式不提供前端开发热更新。
 
+### 桌面应用
+
+桌面应用是单进程外壳：主线程运行 pywebview 窗口，后台线程运行同一 FastAPI 应用，关闭窗口隐藏到托盘继续运行，托盘“退出”才停止；单实例运行，再次启动会前置已有窗口。浏览器开发模式保留，选择文件夹、在资源管理器中打开、打开产物目录等入口只在桌面桥存在时显示。
+
+安装桌面依赖（单独的 `desktop` 可选依赖组，不混入默认后端依赖）：
+
+```powershell
+uv sync --project server --extra desktop
+```
+
+开发态运行前先构建界面产物，再启动桌面入口：
+
+```powershell
+pnpm --dir ui build
+uv run --project server --extra desktop python -m asomforge.desktop
+```
+
+可选参数：`--data-dir`、`--workspace-dir`、`--ui-dir` 覆盖对应目录，`--autostart` 隐藏主窗口直接驻留托盘（用于验证开机自启行为）。桌面模式数据根目录默认为用户文档目录下的 `AsomForge/data`（`--data-dir` 或 `ASOMFORGE_DATA_DIR` 覆盖，开发模式 `python -m asomforge` 默认仍为仓库 `doc/`）；端口首次优先 17801，被占用时由系统分配，实际端口、窗口位置尺寸与上次选择目录保存在数据根目录的 `desktop-state.json`。桌面运行日志写入数据根目录的 `logs/desktop.log`（数据根不可用时退回 `%LOCALAPPDATA%\AsomForge\desktop.log`），启动失败会弹出系统错误对话框。
+
+打包桌面应用（构建脚本先通过 pnpm 构建 `ui/dist`，再用 PyInstaller onedir 打包，输出 `dist/desktop/AsomForge/AsomForge.exe`；`dist/` 与 `build/` 不提交）：
+
+```powershell
+uv run --project server --extra desktop python desktop/build_desktop.py
+```
+
+安装包只包含 AsomForge 自身与前端产物，不含 Claude Code 与 Codex CLI；两者仍由用户在本机安装，首次使用前需已安装并登录。重新生成图标可执行 `uv run --project server --extra desktop python desktop/make_icon.py`。
+
 常用验证命令：
 
 ```powershell
@@ -149,8 +187,9 @@ pnpm --dir ui build
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| ASOMFORGE_DATA_DIR | 项目 doc/ | 数据根目录；CLI 参数优先 |
+| ASOMFORGE_DATA_DIR | 项目 doc/（桌面入口为 文档/AsomForge/data） | 数据根目录；CLI 参数优先 |
 | ASOMFORGE_WORKSPACE_DIR | 文档/AsomForge/default-workspace | 默认工作区目录；CLI `--workspace-dir` 优先 |
+| ASOMFORGE_UI_DIR | 仓库 ui/dist（冻结包内为包内 ui/dist） | 桌面入口提供前端产物目录；CLI `--ui-dir` 优先 |
 | ASOMFORGE_CHECK_TIMEOUT | 20 | 平台检测与试运行总时限，单位秒 |
 | ASOMFORGE_SCHEDULE_POLL_SECONDS | 30 | 定时任务轮询间隔，单位秒 |
 | ASOMFORGE_AUTO_RECOVER | 1 | 重启后自动恢复被中断且保存了原生会话的任务；设为 0 关闭 |
@@ -172,7 +211,7 @@ pnpm --dir ui build
 
 Agent 配置保存为 `doc/agents/<id>.json`；组织模板保存为 `doc/organizations/<id>.json`；组织实例保存为 `doc/instances/<id>.json`；定时任务保存为 `doc/schedules/<id>.json`；工作区登记保存在 `doc/workspaces/projects/<id>.json`，默认工作区目录在用户文档目录的 `AsomForge/default-workspace/`（可由 `--workspace-dir` 或 `ASOMFORGE_WORKSPACE_DIR` 覆盖）；运行记录、节点对话线程、交接、消息与事件在 `doc/runs/runs.sqlite3`；正式产物在 `doc/runs/<run_id>/artifacts/`；组织实例的 git worktree 在 `doc/workspaces/instances/<instance_id>/`。
 
-执行架构见 [ADR 0005](./docs/decisions/0005-cli-agent-control-plane.md)；应用根结构见 [ADR 0006](./docs/decisions/0006-server-ui-app-roots.md)。同一数据根目录只运行一个后端实例。
+执行架构见 [ADR 0005](./docs/decisions/0005-cli-agent-control-plane.md)；应用根结构见 [ADR 0006](./docs/decisions/0006-server-ui-app-roots.md)；桌面交付见 [ADR 0008](./docs/decisions/0008-desktop-delivery.md)。同一数据根目录只运行一个后端实例。
 
 ## 产品范围
 

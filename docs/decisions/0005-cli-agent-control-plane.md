@@ -6,6 +6,7 @@
 - 日期：2026-12-09
 - 影响范围：执行模块、平台适配器、工作区、配置中心资源类型、后端目录结构
 - 取代：[ADR 0002](./0002-v1-execution-runtime.md)、[ADR 0003](./0003-deep-agents-runtime.md)
+- 2026-12-28 修订：Claude Code 侧改为直接驱动本机 CLI 的 stream-json 控制协议，不再依赖 claude-agent-sdk，见 [ADR 0007](./0007-local-claude-code-cli.md)。
 
 ## 背景
 

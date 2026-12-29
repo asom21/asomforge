@@ -15,7 +15,7 @@
 运行平台固定为 Claude Code 和 Codex。平台设置只保存可执行文件路径和默认模型，认证与配置目录由各 CLI 自己管理。组织成员固定使用 Claude Code；Codex 用于配置检测、试运行和独立对话。
 
 - 检测会读取程序路径、版本和认证状态，并返回适配器声明的模型候选。
-- Claude Code 使用 Claude Agent SDK，需要原生可执行文件；SDK 自带的 `claude.exe` 会作为回退。`.cmd`/`.bat` 包装不能交给 SDK 启动。
+- Claude Code 直接驱动本机安装的 Claude Code CLI（stream-json 控制协议），依赖与分发物不包含 Claude Code 本体。检测只定位本机安装：Windows 上不接受 `.cmd`/`.bat`/`.ps1` 垫片本身作为可执行文件，而是沿 npm 的 `claude.cmd` 解析到原生 `claude.exe`；没有内置回退，找不到时提示安装或手动填写可执行文件路径。
 - Codex 使用 `codex app-server` 的 stdio JSON-RPC。
 - 试运行在系统临时目录执行一次最小会话，不读取项目文件。它会真实调用模型，必须由用户明确发起。
 - 检测通过不代表执行链路一定成功；账号额度、网络、模型可用性仍可能导致试运行失败。

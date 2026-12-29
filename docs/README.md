@@ -19,6 +19,8 @@
 - [ADR 0002：第一版执行链路运行时](./decisions/0002-v1-execution-runtime.md)
 - [ADR 0005：以 Claude Code / Codex CLI 为执行内核](./decisions/0005-cli-agent-control-plane.md)
 - [ADR 0006：采用 server/ 与 ui/ 两个应用根](./decisions/0006-server-ui-app-roots.md)
+- [ADR 0007：直接驱动本机 Claude Code CLI](./decisions/0007-local-claude-code-cli.md)
+- [ADR 0008：桌面端交付形态](./decisions/0008-desktop-delivery.md)
 - [第一版执行链路设计](./superpowers/specs/2026-12-01-v1-execution-design.md)
 - [接口与产物契约目录](./contracts/README.md)
 - [开发协作规范](../AGENTS.md)

@@ -106,7 +106,7 @@ flowchart TB
 | `schedule/` | 定时任务、cron、Webhook 令牌与轮询调度 |
 | `workspace/` | 默认工作区、项目工作区登记与删除守卫 |
 | `runner/` | 任务调度、交接、验收、上限、节点会话、独立对话、SQLite、事件与产物 |
-| `adapters/` | Claude Agent SDK 与 Codex app-server 适配、探测与试运行 |
+| `adapters/` | 本机 Claude Code CLI 与 Codex app-server 适配、探测与试运行 |
 | `infrastructure/` | 本地文件仓储与平台设置存储 |
 | `server/routes/` | HTTP/SSE 入站适配 |
 
