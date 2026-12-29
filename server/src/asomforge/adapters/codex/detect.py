@@ -7,11 +7,9 @@ import tomllib
 from pathlib import Path
 
 from asomforge.adapters.processes import run_process
-from asomforge.configuration.platforms.contracts import (
-    PLATFORM_MODELS,
-    PlatformDetection,
-    PlatformSettings,
-)
+from asomforge.configuration.platforms.contracts import PlatformDetection, PlatformSettings
+
+BASE_MODELS = ("gpt-6.1-sol", "gpt-5.3-codex")
 
 
 def locate_codex(executable_path: str = "") -> str:
@@ -48,7 +46,7 @@ def codex_model_summary(config_dir: Path) -> dict[str, str]:
 
 def codex_models(configured: str) -> list[str]:
     """合并适配器模型候选与用户当前配置的模型。"""
-    models = list(PLATFORM_MODELS["codex"])
+    models = list(BASE_MODELS)
     if configured and configured not in models:
         models.insert(0, configured)
     return models

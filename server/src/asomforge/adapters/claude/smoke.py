@@ -1,11 +1,11 @@
-# 通过 Claude Agent SDK 在临时目录执行只读试运行。
+# 用自研客户端在临时目录执行只读试运行。
 # @author tianjun
 import asyncio
 import tempfile
 
-from claude_agent_sdk import ClaudeAgentOptions, ResultMessage, query
-
+from asomforge.adapters.claude.client import ClaudeCliSession
 from asomforge.adapters.claude.detect import detect_claude, locate_claude
+from asomforge.adapters.claude.protocol import CliOptions, result_outcome
 from asomforge.adapters.prompts import SMOKE_PROMPT
 from asomforge.configuration.platforms.contracts import (
     PlatformSettings,
@@ -33,24 +33,18 @@ async def test_claude(settings: PlatformSettings, timeout: float) -> PlatformTes
             version=detection.version,
         )
     executable = locate_claude(settings.executable_path)
+    options = CliOptions(
+        model=settings.default_model or "",
+        blank_system_prompt=True,
+        permission_mode="bypassPermissions",
+        setting_sources=(),
+        skills=(),
+        max_turns=1,
+    )
     try:
         with tempfile.TemporaryDirectory(prefix="asomforge-claude-test-") as cwd:
-            options = ClaudeAgentOptions(
-                cwd=cwd,
-                model=settings.default_model or None,
-                skills=[],
-                setting_sources=[],
-                max_turns=1,
-                permission_mode="bypassPermissions",
-                cli_path=executable,
-            )
             async with asyncio.timeout(timeout):
-                result = ""
-                async for message in query(prompt=SMOKE_PROMPT, options=options):
-                    if isinstance(message, ResultMessage):
-                        if message.is_error:
-                            raise RuntimeError(message.result or "Claude Code 试运行失败")
-                        result = message.result or ""
+                result = await _run_smoke(executable, cwd, options)
     except TimeoutError:
         status = "timeout"
     except Exception:
@@ -73,3 +67,22 @@ async def test_claude(settings: PlatformSettings, timeout: float) -> PlatformTes
         provider=detection.provider,
         model=settings.default_model,
     )
+
+
+async def _run_smoke(cli_path: str, cwd: str, options: CliOptions) -> str:
+    """启动 CLI 会话发送试运行提示并返回 result 文本。"""
+    session = ClaudeCliSession(cli_path, cwd, options)
+    await session.start()
+    try:
+        await session.initialize()
+        await session.send_user_message(SMOKE_PROMPT)
+        async for frame in session.read():
+            if frame.get("type") != "result":
+                continue
+            outcome = result_outcome(frame)
+            if outcome.is_error:
+                raise RuntimeError(outcome.result or "Claude Code 试运行失败")
+            return outcome.result
+        raise RuntimeError("Claude Code 试运行未返回结果")
+    finally:
+        await session.close()

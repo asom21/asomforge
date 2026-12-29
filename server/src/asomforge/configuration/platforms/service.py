@@ -5,7 +5,6 @@ from time import perf_counter
 
 from asomforge.configuration.errors import ConfigurationError
 from asomforge.configuration.platforms.contracts import (
-    PLATFORM_MODELS,
     PlatformCatalog,
     PlatformDetection,
     PlatformId,
@@ -34,10 +33,9 @@ class PlatformService:
         """校验草稿并保存平台设置。"""
         return self._with_models(self.repository.save(self._settings_from_draft(platform, draft)))
 
-    @staticmethod
-    def _with_models(settings: PlatformSettings) -> PlatformSettings:
+    def _with_models(self, settings: PlatformSettings) -> PlatformSettings:
         """附加适配器声明的模型候选，不写入用户设置文件。"""
-        return settings.model_copy(update={"models": PLATFORM_MODELS[settings.platform]})
+        return settings.model_copy(update={"models": self.probe.models(settings.platform)})
 
     @staticmethod
     def _settings_from_draft(

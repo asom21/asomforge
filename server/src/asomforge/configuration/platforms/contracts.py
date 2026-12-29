@@ -7,19 +7,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 PlatformId = Literal["claude_code", "codex"]
 PLATFORMS: tuple[PlatformId, ...] = ("claude_code", "codex")
-PLATFORM_MODELS: dict[PlatformId, list[str]] = {
-    "claude_code": [
-        "fable",
-        "opus",
-        "sonnet",
-        "haiku",
-        "claude-fable-5-2",
-        "claude-opus-5-5",
-        "claude-sonnet-5-5",
-        "claude-haiku-5-5",
-    ],
-    "codex": ["gpt-6.1-sol", "gpt-5.3-codex"],
-}
 
 
 class PlatformContract(BaseModel):

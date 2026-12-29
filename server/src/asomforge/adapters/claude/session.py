@@ -1,24 +1,23 @@
-# 通过 Claude Agent SDK 执行节点与对话，提供 handoff 工具并转发原生请求。
+# 直接驱动本机 Claude Code CLI 执行节点与对话，提供 handoff 工具并转发原生请求。
 # @author tianjun
 import asyncio
 import json
 from uuid import uuid4
 
-from claude_agent_sdk import (
-    AssistantMessage,
-    ClaudeAgentOptions,
-    ClaudeSDKClient,
-    PermissionResultAllow,
-    PermissionResultDeny,
-    ResultMessage,
-    TextBlock,
-    ToolResultBlock,
-    ToolUseBlock,
-    UserMessage,
-    create_sdk_mcp_server,
-    tool,
+from asomforge.adapters.claude.client import ClaudeCliSession, PermissionHandler
+from asomforge.adapters.claude.detect import NOT_FOUND_MESSAGE, locate_claude
+from asomforge.adapters.claude.protocol import (
+    HANDOFF_TOOL_NAME,
+    MCP_SERVER_NAME,
+    CliOptions,
+    HandoffCall,
+    assistant_content,
+    frame_session_id,
+    permission_allow,
+    permission_deny,
+    result_outcome,
+    tool_results,
 )
-
 from asomforge.adapters.skills import stage_skills
 from asomforge.runner.contracts import (
     AgentMessage,
@@ -29,20 +28,7 @@ from asomforge.runner.contracts import (
 )
 from asomforge.runner.ports import AskUser, EmitMessage
 
-HANDOFF_TOOL = "mcp__asomforge__handoff"
-HANDOFF_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "target": {"type": "string", "description": "要交接的下游节点 ID"},
-        "summary": {"type": "string", "description": "给下游的交接摘要"},
-        "inputs": {
-            "type": "array",
-            "items": {"type": "string"},
-            "description": "需要随交接传给下游的补充信息，可选",
-        },
-    },
-    "required": ["target", "summary"],
-}
+HANDOFF_TOOL = f"mcp__{MCP_SERVER_NAME}__{HANDOFF_TOOL_NAME}"
 RESUME_NOTICE = "原会话无法恢复，已自动开启新的会话继续执行。"
 
 
@@ -55,7 +41,10 @@ class ClaudeSessionRunner:
         self.default_model = default_model
 
     async def run(self, context: NodeContext, emit: EmitMessage, ask: AskUser) -> AgentRunResult:
-        """连接 Claude Code 会话并流式转发消息，恢复失败时自动新开会话。"""
+        """启动 Claude Code CLI 会话并流式转发消息，恢复失败时自动新开会话。"""
+        cli_path = locate_claude(self.executable_path)
+        if not cli_path:
+            return AgentRunResult(status="failed", error=NOT_FOUND_MESSAGE)
         skill_names = stage_skills(context.platform, context.workspace_path, context.skill_files)
         approval = context.permission_mode == "approval"
         can_use_tool = None
@@ -68,74 +57,61 @@ class ClaudeSessionRunner:
         elif context.allow_questions:
             can_use_tool = self._question_only(ask)
         permission_mode = "default" if approval or context.allow_questions else "bypassPermissions"
-        extra: dict = {}
-        if context.propose_handoff is not None:
-            extra["mcp_servers"] = {
-                "asomforge": create_sdk_mcp_server(
-                    name="asomforge",
-                    version="1.0.0",
-                    tools=[self._handoff_tool(context)],
-                )
-            }
-            extra["allowed_tools"] = [HANDOFF_TOOL]
+        handoff = self._handoff_handler(context) if context.propose_handoff is not None else None
+        allowed = (HANDOFF_TOOL,) if handoff is not None else ()
 
-        def options_for(resume: str) -> ClaudeAgentOptions:
-            """构造指定恢复会话的 SDK 选项。"""
-            return ClaudeAgentOptions(
-                cwd=context.workspace_path,
-                model=context.model or self.default_model or None,
-                system_prompt={
-                    "type": "preset",
-                    "preset": "claude_code",
-                    "append": context.system_prompt,
-                },
+        def options_for(resume: str) -> CliOptions:
+            """构造指定恢复会话的 CLI 调用选项。"""
+            return CliOptions(
+                model=context.model or self.default_model,
+                append_system_prompt=context.system_prompt,
                 permission_mode=permission_mode,
-                can_use_tool=can_use_tool,
-                resume=resume or None,
-                skills=skill_names,
-                cli_path=self.executable_path or None,
-                **extra,
+                permission_callback=can_use_tool is not None,
+                resume=resume or "",
+                skills=tuple(skill_names),
+                allowed_tools=allowed,
+                mcp_handoff=handoff is not None,
             )
 
-        result, emitted = await self._run_once(options_for(context.session_id), context, emit, ask)
+        result, emitted = await self._run_once(
+            cli_path, options_for(context.session_id), context, emit, can_use_tool, handoff
+        )
         if context.session_id and not emitted and _resume_missing(result):
             await emit(AgentMessage(role="system", content=RESUME_NOTICE))
-            result, _ = await self._run_once(options_for(""), context, emit, ask)
+            result, _ = await self._run_once(
+                cli_path, options_for(""), context, emit, can_use_tool, handoff
+            )
         return result
 
-    def _handoff_tool(self, context: NodeContext):
-        """创建把交接建议写回运行引擎的进程内 MCP 工具。"""
+    def _handoff_handler(self, context: NodeContext) -> HandoffCall:
+        """创建把 handoff 工具调用写回运行引擎的回调。"""
 
-        @tool(
-            "handoff",
-            "向下游节点提出一次交接；可多次调用，同一目标以最后一次为准。",
-            HANDOFF_SCHEMA,
-        )
-        async def handoff(args: dict):
+        async def handle(args: dict) -> tuple[str, bool]:
+            """解析工具参数并向运行引擎提交一次交接建议。"""
             target = str(args.get("target", "")).strip()
             summary = str(args.get("summary", "")).strip()
             raw_inputs = args.get("inputs") or []
             if isinstance(raw_inputs, str):
                 raw_inputs = [raw_inputs]
             inputs = [str(item).strip() for item in raw_inputs if str(item).strip()]
-            if context.propose_handoff is None:
-                return {"content": [{"type": "text", "text": "当前节点无需交接"}], "is_error": True}
             try:
                 message = await context.propose_handoff(target, summary, inputs)
             except ValueError as error:
-                return {"content": [{"type": "text", "text": str(error)}], "is_error": True}
-            return {"content": [{"type": "text", "text": message}]}
+                return str(error), True
+            return message, False
 
-        return handoff
+        return handle
 
     async def _run_once(
         self,
-        options: ClaudeAgentOptions,
+        cli_path: str,
+        options: CliOptions,
         context: NodeContext,
         emit: EmitMessage,
-        ask: AskUser,
+        permission_handler: PermissionHandler | None,
+        handoff: HandoffCall | None,
     ) -> tuple[AgentRunResult, bool]:
-        """执行一次原生会话并返回结论与是否已产生助手消息。"""
+        """执行一次 CLI 会话并返回结论与是否已产生原生消息。"""
         final_text = ""
         session_id = context.session_id
         reported = session_id
@@ -148,90 +124,147 @@ class ClaudeSessionRunner:
                 reported = next_id
                 await context.session_sink(next_id)
 
+        session = ClaudeCliSession(
+            cli_path,
+            context.workspace_path,
+            options,
+            permission_handler=permission_handler,
+            handoff=handoff,
+        )
         try:
-            async with ClaudeSDKClient(options) as client:
-                await client.query(context.input_text)
-                async for message in client.receive_response():
-                    if isinstance(message, AssistantMessage):
-                        session_id = message.session_id or session_id
-                        await report_session(message.session_id or "")
-                        emitted = True
-                        text = await self._emit_blocks(message, emit)
-                        if text:
-                            final_text = text
-                    elif isinstance(message, UserMessage):
-                        await self._emit_tool_results(message, emit)
-                        emitted = True
-                    elif isinstance(message, ResultMessage):
-                        session_id = message.session_id or session_id
-                        await report_session(message.session_id or "")
-                        if message.is_error:
-                            return (
-                                AgentRunResult(
-                                    status="failed",
-                                    final_text=final_text,
-                                    error=message.result or "Claude Code 执行失败",
-                                    session_id=session_id,
-                                ),
-                                emitted,
+            await session.start()
+            await session.initialize()
+            await session.send_user_message(context.input_text)
+            async for frame in session.read():
+                frame_type = frame.get("type")
+                if frame_type == "assistant":
+                    sid = frame_session_id(frame)
+                    if sid:
+                        session_id = sid
+                        await report_session(sid)
+                    texts, tools = assistant_content(frame)
+                    emitted = True
+                    parts: list[str] = []
+                    for text in texts:
+                        if text.strip():
+                            parts.append(text)
+                            await emit(AgentMessage(role="assistant", content=text))
+                    joined = "\n".join(parts)
+                    if joined:
+                        final_text = joined
+                    for tool in tools:
+                        tool_calls = [{"id": tool.id, "name": tool.name, "input": tool.input}]
+                        await emit(
+                            AgentMessage(
+                                role="assistant",
+                                content="",
+                                tool_name=tool.name,
+                                tool_call_id=tool.id,
+                                tool_calls=tool_calls,
                             )
-                        if message.result:
-                            final_text = message.result
-        except asyncio.CancelledError:
-            raise
-        except Exception as error:
+                        )
+                elif frame_type == "user":
+                    for item in tool_results(frame):
+                        await emit(
+                            AgentMessage(
+                                role="tool",
+                                content=item.content,
+                                tool_call_id=item.tool_use_id,
+                            )
+                        )
+                    emitted = True
+                elif frame_type == "result":
+                    outcome = result_outcome(frame)
+                    if outcome.session_id:
+                        session_id = outcome.session_id
+                        await report_session(outcome.session_id)
+                    if outcome.is_error:
+                        return (
+                            AgentRunResult(
+                                status="failed",
+                                final_text=final_text,
+                                error=outcome.result or "Claude Code 执行失败",
+                                session_id=session_id,
+                            ),
+                            emitted,
+                        )
+                    if outcome.result:
+                        final_text = outcome.result
+                    return (
+                        AgentRunResult(
+                            status="completed",
+                            final_text=final_text,
+                            session_id=session_id,
+                        ),
+                        emitted,
+                    )
+            detail = session.stderr_tail().strip()
+            error = detail[:1000] if detail else "Claude Code 会话异常退出"
             return (
                 AgentRunResult(
                     status="failed",
                     final_text=final_text,
-                    error=str(error) or "Claude Code 会话中断",
+                    error=error,
                     session_id=session_id,
                 ),
                 emitted,
             )
-        return (
-            AgentRunResult(status="completed", final_text=final_text, session_id=session_id),
-            emitted,
-        )
+        except asyncio.CancelledError:
+            raise
+        except Exception as error:
+            detail = str(error) or "Claude Code 会话中断"
+            tail = session.stderr_tail().strip()
+            error_text = f"{detail}\n{tail[:1000]}" if tail and tail not in detail else detail
+            return (
+                AgentRunResult(
+                    status="failed",
+                    final_text=final_text,
+                    error=error_text,
+                    session_id=session_id,
+                ),
+                emitted,
+            )
+        finally:
+            await session.close()
 
-    def _permission_handler(self, ask: AskUser):
+    def _permission_handler(self, ask: AskUser) -> PermissionHandler:
         """同时处理 AskUserQuestion 与工具权限。"""
 
-        async def handler(tool_name: str, input_data: dict, permission):
+        async def handler(tool_name: str, input_data: dict, suggestions: list[dict]) -> dict:
             """把原生请求交给平台界面回答，handoff 工具直接放行。"""
             if tool_name == HANDOFF_TOOL:
-                return PermissionResultAllow()
+                return permission_allow(input_data)
             if tool_name == "AskUserQuestion":
                 return await self._ask_questions(ask, input_data)
-            return await self._ask_permission(ask, tool_name, input_data, permission)
+            return await self._ask_permission(ask, tool_name, input_data, suggestions)
 
         return handler
 
-    def _approval_only(self, ask: AskUser):
+    def _approval_only(self, ask: AskUser) -> PermissionHandler:
         """节点禁止提问时只转发工具权限，提问直接拒绝。"""
 
-        async def handler(tool_name: str, input_data: dict, permission):
+        async def handler(tool_name: str, input_data: dict, suggestions: list[dict]) -> dict:
             """拒绝提问并按权限模式处理其他工具。"""
             if tool_name == HANDOFF_TOOL:
-                return PermissionResultAllow()
+                return permission_allow(input_data)
             if tool_name == "AskUserQuestion":
-                return PermissionResultDeny(message="该节点不允许向用户提问")
-            return await self._ask_permission(ask, tool_name, input_data, permission)
+                return permission_deny("该节点不允许向用户提问")
+            return await self._ask_permission(ask, tool_name, input_data, suggestions)
 
         return handler
 
-    def _question_only(self, ask: AskUser):
+    def _question_only(self, ask: AskUser) -> PermissionHandler:
         """全自动模式下保留原生提问，其余工具直接放行。"""
 
-        async def handler(tool_name: str, input_data: dict, permission):
+        async def handler(tool_name: str, input_data: dict, _suggestions: list[dict]) -> dict:
             """只处理提问，工具权限交给 CLI 自动执行。"""
             if tool_name == "AskUserQuestion":
                 return await self._ask_questions(ask, input_data)
-            return PermissionResultAllow()
+            return permission_allow(input_data)
 
         return handler
 
-    async def _ask_questions(self, ask: AskUser, input_data: dict):
+    async def _ask_questions(self, ask: AskUser, input_data: dict) -> dict:
         """把 Claude 的一组问题逐个转为运行时请求。"""
         answers: dict[str, str] = {}
         for question in input_data.get("questions", []):
@@ -254,9 +287,11 @@ class ClaudeSessionRunner:
             )
             values = [*answer.answers, answer.text] if answer.text else list(answer.answers)
             answers[str(question.get("question", ""))] = ", ".join(values)
-        return PermissionResultAllow(updated_input={**input_data, "answers": answers})
+        return permission_allow({**input_data, "answers": answers})
 
-    async def _ask_permission(self, ask: AskUser, tool_name: str, input_data: dict, permission):
+    async def _ask_permission(
+        self, ask: AskUser, tool_name: str, input_data: dict, suggestions: list[dict]
+    ) -> dict:
         """把工具权限请求交给界面选择允许、拒绝或本会话允许。"""
         detail = json.dumps(input_data, ensure_ascii=False)[:500]
         answer = await ask(
@@ -274,43 +309,10 @@ class ClaudeSessionRunner:
         )
         action = answer.action or (answer.answers[0] if answer.answers else "deny")
         if action == "allow":
-            return PermissionResultAllow()
+            return permission_allow(input_data)
         if action == "allow_for_session":
-            return PermissionResultAllow(updated_permissions=permission.suggestions)
-        return PermissionResultDeny(message="用户拒绝了该工具调用")
-
-    async def _emit_blocks(self, message: AssistantMessage, emit: EmitMessage) -> str:
-        """把助手文本和工具调用转换为运行消息。"""
-        texts: list[str] = []
-        for block in message.content:
-            if isinstance(block, TextBlock):
-                if block.text.strip():
-                    texts.append(block.text)
-                    await emit(AgentMessage(role="assistant", content=block.text))
-            elif isinstance(block, ToolUseBlock):
-                await emit(
-                    AgentMessage(
-                        role="assistant",
-                        content="",
-                        tool_name=block.name,
-                        tool_call_id=block.id,
-                        tool_calls=[{"id": block.id, "name": block.name, "input": block.input}],
-                    )
-                )
-        return "\n".join(texts)
-
-    async def _emit_tool_results(self, message: UserMessage, emit: EmitMessage) -> None:
-        """把用户消息中的工具结果转发为 tool 消息。"""
-        for block in message.content:
-            if isinstance(block, ToolResultBlock):
-                content = block.content if isinstance(block.content, str) else str(block.content)
-                await emit(
-                    AgentMessage(
-                        role="tool",
-                        content=content,
-                        tool_call_id=block.tool_use_id,
-                    )
-                )
+            return permission_allow(input_data, updated_permissions=list(suggestions))
+        return permission_deny("用户拒绝了该工具调用")
 
 
 def _resume_missing(result: AgentRunResult) -> bool:

@@ -39,6 +39,8 @@ class PlatformSettingsStore(Protocol):
 class PlatformProbe(Protocol):
     """声明平台检测与试运行探针。"""
 
+    def models(self, platform: PlatformId) -> list[str]: ...
+
     async def detect(
         self, platform: PlatformId, settings: PlatformSettings
     ) -> PlatformDetection: ...

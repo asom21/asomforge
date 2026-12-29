@@ -15,6 +15,12 @@ from asomforge.configuration.platforms.contracts import (
 class RuntimePlatformProbe:
     """把固定平台请求路由到 Claude Code 或 Codex 适配器。"""
 
+    def models(self, platform: PlatformId) -> list[str]:
+        """返回对应适配器声明的模型候选。"""
+        if platform == "claude_code":
+            return claude_detect.claude_models()
+        return codex_detect.codex_models("")
+
     async def detect(self, platform: PlatformId, settings: PlatformSettings) -> PlatformDetection:
         """调用对应平台的检测适配器。"""
         if platform == "claude_code":
