@@ -1,4 +1,4 @@
-# 组装 FastAPI 应用、平台适配器、路由和本地静态页面。
+# 组装 FastAPI 应用、平台适配器、路由和本地静态页面，可显式指定前端产物目录。
 # @author tianjun
 import asyncio
 import logging
@@ -33,7 +33,7 @@ from asomforge.runner.engine import RunEngine
 from asomforge.runner.ports import AgentRunner
 from asomforge.runner.store import RunStore
 from asomforge.schedule.repository import ScheduleRepository
-from asomforge.schedule.scheduler import ScheduleScheduler
+from asomforge.schedule.scheduler import DEFAULT_POLL_SECONDS, ScheduleScheduler
 from asomforge.schedule.service import ScheduleService
 from asomforge.server.routes.agents import agent_router
 from asomforge.server.routes.chats import chat_router
@@ -51,6 +51,8 @@ from asomforge.workspace.repository import WorkspaceRepository
 from asomforge.workspace.service import WorkspaceService
 
 logger = logging.getLogger(__name__)
+APP_VERSION = "0.1.0"
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def build_runner(settings: PlatformSettings) -> AgentRunner:
@@ -60,7 +62,11 @@ def build_runner(settings: PlatformSettings) -> AgentRunner:
     return CodexSessionRunner(settings.executable_path, settings.default_model)
 
 
-def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) -> FastAPI:
+def create_app(
+    data_dir: Path | None = None,
+    workspace_dir: Path | None = None,
+    ui_dir: Path | None = None,
+) -> FastAPI:
     """创建 FastAPI 应用，装配仓储、适配器、路由与静态页面。"""
     project_root = Path(__file__).resolve().parents[3]
     root = data_dir or Path(os.getenv("ASOMFORGE_DATA_DIR", str(project_root / "doc")))
@@ -115,7 +121,7 @@ def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) 
     scheduler = ScheduleScheduler(
         schedules,
         run_engine,
-        float(os.getenv("ASOMFORGE_SCHEDULE_POLL_SECONDS", "30")),
+        float(os.getenv("ASOMFORGE_SCHEDULE_POLL_SECONDS", str(DEFAULT_POLL_SECONDS))),
     )
 
     @asynccontextmanager
@@ -136,16 +142,15 @@ def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) 
             await chats.shutdown()
             await run_engine.shutdown()
 
-    app = FastAPI(title="AsomForge", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="AsomForge", version=APP_VERSION, lifespan=lifespan)
     app.state.service = service
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
         """只允许本机页面访问，拒绝外部来源请求。"""
-        allowed = {"127.0.0.1", "localhost", "::1"}
         origin = request.headers.get("origin")
-        if request.url.hostname not in allowed or (
-            origin and urlsplit(origin).hostname not in allowed
+        if request.url.hostname not in LOCAL_HOSTS or (
+            origin and urlsplit(origin).hostname not in LOCAL_HOSTS
         ):
             return JSONResponse({"detail": "仅接受本机界面请求"}, status_code=403)
         return await call_next(request)
@@ -170,7 +175,7 @@ def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) 
     @app.get("/api/health")
     def health():
         """返回服务健康状态与版本。"""
-        return {"status": "ok", "version": "0.1.0"}
+        return {"status": "ok", "version": APP_VERSION}
 
     @app.get("/api/catalog", response_model=Catalog)
     def catalog():
@@ -192,7 +197,13 @@ def create_app(data_dir: Path | None = None, workspace_dir: Path | None = None) 
     app.include_router(chat_router(chats))
     app.include_router(inbox_router(run_store, workspaces))
     app.include_router(schedule_router(schedules, run_engine))
-    ui = project_root / "ui" / "dist"
+    ui = ui_dir
+    if ui is None:
+        configured_ui_dir = os.getenv("ASOMFORGE_UI_DIR")
+        if configured_ui_dir:
+            ui = Path(configured_ui_dir).expanduser()
+        else:
+            ui = project_root / "ui" / "dist"
     if ui.is_dir():
         app.mount("/", StaticFiles(directory=ui, html=True), name="ui")
     return app
